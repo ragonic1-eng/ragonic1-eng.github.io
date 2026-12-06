@@ -849,11 +849,21 @@ routes.bingo = async n => {
   let had = LINES.filter(l => l.every(i => on[i])).length;
   app.innerHTML = `<div class="screen" style="--c:${d.c}">
     ${bar('Car Bingo', `Day ${n} · Spot them out of the window!`, `#/day/${n}`)}
-    <div class="bingo-banner" id="bb"></div>
-    <div class="bingo">${d.bingo.map(([e, en, zh], i) => `<button class="cell ${on[i] ? 'on' : ''}" data-i="${i}"><img class="e" src="${ICON(en)}" alt=""><b>${en}</b><small>${zh}</small><span class="mark">FOUND!</span></button>`).join('')}</div>
-    <div class="row" style="justify-content:center;margin-top:22px"><button class="btn ghost small" id="reset">🔄 New game</button><button class="btn teal" id="save">💾 Save my card</button></div>
+    <div class="bingo-card">
+      <div class="bingo-head"><span>${d.emoji}</span><b id="bb"></b><span>${d.emoji}</span></div>
+      <div class="bingo-road" aria-hidden="true"><i id="b-fill"></i>${[...Array(9)].map((_, i) => `<em style="left:${(i + 1) / 9 * 100}%"></em>`).join('')}<span id="b-car">🚗</span><span class="flag">🏁</span></div>
+      <div class="bingo">${d.bingo.map(([e, en, zh], i) => `<button class="cell ${on[i] ? 'on' : ''}" data-i="${i}" style="--i:${i}"><img class="e" src="${ICON(en)}" alt=""><b>${en}</b><small>${zh}</small><span class="tick" aria-hidden="true">✓</span></button>`).join('')}</div>
+    </div>
+    <div class="row bingo-btns"><button class="btn teal" id="save">💾 Save my card</button><button class="btn ghost small" id="reset">🔄 New card</button></div>
   </div>`;
-  const banner = () => { const k = LINES.filter(l => l.every(i => on[i])).length, f = on.filter(Boolean).length; $('#bb').textContent = f === 9 ? '🏆 FULL CARD! 🏆' : k ? `BINGO! ×${k} 🎉` : `${f} of 9 found`; };
+  const banner = () => {   // the title, the little car driving to the flag, and a gold glow on finished lines
+    const lines = LINES.filter(l => l.every(i => on[i])), k = lines.length, f = on.filter(Boolean).length;
+    $('#bb').textContent = f === 9 ? '🏆 FULL CARD! 🏆' : k ? `BINGO! ×${k} 🎉` : f ? `${f} of 9 found!` : 'What can you spot?';
+    $('#b-fill').style.width = f / 9 * 100 + '%'; $('#b-car').style.left = f / 9 * 100 + '%';
+    $$('.bingo-road em').forEach((m, i) => m.classList.toggle('on', i < f));
+    $$('.cell').forEach(c => c.classList.toggle('line', lines.some(l => l.includes(+c.dataset.i))));
+    $('.bingo-card').classList.toggle('full', f === 9);
+  };
   banner();
   if (!on.some(Boolean) && Hint.fresh('bingo')) Hint.show([{ at: '.cell[data-i="4"]', label: 'Spot it? Tap it!' }], { key: 'bingo' });
   $$('.cell').forEach(c => c.onclick = async () => {
@@ -861,7 +871,7 @@ routes.bingo = async n => {
     await DB.kset('bingo-' + n, on);
     const k = LINES.filter(l => l.every(j => on[j])).length;
     if (k > had) { Sound.play('cheer'); confetti(['🎯', '🎉', d.bingo[i][0], '⭐']); }
-    if (on[i]) { Sound.play('chime'); c.classList.remove('wiggle'); void c.offsetWidth; c.classList.add('wiggle'); }
+    if (on[i]) { Sound.play('chime'); c.classList.remove('wiggle'); void c.offsetWidth; c.classList.add('wiggle'); Voice.say(`${d.bingo[i][1]}! ${d.bingo[i][2]}`); }
     if (on.every(Boolean)) confetti(['🏆', '🎉', '⭐', '🥳']);
     had = k; banner();
   });
