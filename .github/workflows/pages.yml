@@ -24,7 +24,7 @@ jobs:
           mkdir _site
           cp index.html style.css app.js collaboration.js config.json trip.json privacy.html driver.html driver.css driver.js driver-zh.json place-core.js places.js places.json places-config.json map.js orbit-chat.js problems.js sounds.js tidy.js _site/ && cp -r vendor _site/
           # The kids' Taiwan Passport app (with Bao) lives at /passport/; its own service worker handles updates.
-          mkdir -p _site/passport && cp -r passport/index.html passport/app.js passport/sound.js passport/style.css passport/sw.js passport/manifest.webmanifest passport/icons passport/art passport/audio _site/passport/
+          mkdir -p _site/passport && cp -r passport/index.html passport/app.js passport/sound.js passport/game.js passport/learn.js passport/style.css passport/sw.js passport/manifest.webmanifest passport/icons passport/art passport/audio _site/passport/
           # Each deploy gets new script/style URLs so phones never keep running an old version.
           v=${GITHUB_SHA::8}
           sed -i -E "s#(src|href)=\"([a-z-]+\.(js|css))\"#\1=\"\2?v=$v\"#g" _site/index.html _site/driver.html

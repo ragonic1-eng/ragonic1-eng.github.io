@@ -61,12 +61,18 @@ const Sound = (() => {
     aww() { SFX.boop(); },
     cheer() { SFX.fanfare(); },
     squeak() { const t = ctx.currentTime; tone(sfxBus, t, 700, .2, { vol: .24, f2: 1500, glide: .08 }); tone(sfxBus, t + .1, 1500, .12, { vol: .11, f2: 1100, glide: .06 }); },
+    // Night Market Guard
+    pew() { const t = ctx.currentTime; tone(sfxBus, t, 700, .09, { vol: .09, type: 'triangle', f2: 1300, glide: .05 }); },                         // pearl shot
+    flick() { const t = ctx.currentTime; tone(sfxBus, t, 900, .14, { vol: .09, type: 'triangle', f2: 450, glide: .1 }); hiss(sfxBus, t, .08, .05, 9000, 2); },   // icy scoop
+    zap() { const t = ctx.currentTime; hiss(sfxBus, t, .12, .1, 4500, 3); tone(sfxBus, t, 1400, .1, { vol: .05, type: 'square', f2: 380, glide: .09 }); },
+    steam() { const t = ctx.currentTime; hiss(sfxBus, t, .7, .28, 1400, .5); tone(sfxBus, t, 220, .45, { vol: .14, f2: 70, glide: .35 }); },
+    poof() { const t = ctx.currentTime; tone(sfxBus, t, 480, .14, { vol: .16, f2: 1150, glide: .1 }); [86, 90, 93].forEach((m, i) => tone(sfxBus, t + .05 + i * .05, hz(m), .22, { vol: .06, type: 'triangle' })); },
   };
   /* ------------------------------------------------ recorded sounds and music (loaded after the first tap) */
   const FILES = { drop: 'drop', drop2: 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare', boop: 'boop',
-                  giggle: 'giggle', bloop: 'bloop', aww: 'aww', cheer: 'cheer', sunny: 'music-sunny', calm: 'music-calm', night: 'music-night' };
+                  bloop: 'bloop', aww: 'aww', cheer: 'cheer', sunny: 'music-sunny', calm: 'music-calm', night: 'music-night' };
   const SAMPLE = { drop: () => Math.random() < .5 ? 'drop' : 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare',
-                   boop: 'boop', squeak: 'giggle', bloop: 'bloop', aww: 'aww', cheer: 'cheer' };
+                   boop: 'boop', bloop: 'bloop', aww: 'aww', cheer: 'cheer' };
   const buf = {}, loading = {};
   function load(k) {
     if (!loading[k]) loading[k] = fetch(`audio/${FILES[k]}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
@@ -85,22 +91,42 @@ const Sound = (() => {
     } catch (e) { /* never let a sound break a tap */ }
   }
 
-  /* ------------------------------------------------ music: "Bao's Sunny Steps", 16 bars in C major, 100 bpm, loops */
-  const EIGHTH = 60 / 100 / 2;
-  const CH = { C: [48, 55, 60, 64], Am: [45, 52, 57, 60], F: [41, 48, 53, 57], G: [43, 50, 55, 59], Em: [40, 47, 52, 55] };
-  const PROG = ['C', 'Am', 'F', 'G', 'C', 'Am', 'F', 'G', 'F', 'G', 'Em', 'Am', 'F', 'G', 'C', 'C'];
-  const TUNE = ['E5 2 G5 2 A5 1 G5 1 E5 2', 'C5 2 D5 1 E5 1 D5 2 - 2', 'F5 2 A5 2 G5 1 F5 1 E5 2', 'D5 2 E5 1 F5 1 G5 4',
+  /* ------------------------------------------------ music made live: "Bao's Sunny Steps" (C major, 100 bpm) plays until
+     the recordings load; "Lantern Hop" (G major pentatonic, 132 bpm, with drums) is the Night Market Guard game tune */
+  const CH = { C: [48, 55, 60, 64], Am: [45, 52, 57, 60], F: [41, 48, 53, 57], G: [43, 50, 55, 59], Em: [40, 47, 52, 55], D: [38, 45, 50, 57] };
+  const SUNNY = ['E5 2 G5 2 A5 1 G5 1 E5 2', 'C5 2 D5 1 E5 1 D5 2 - 2', 'F5 2 A5 2 G5 1 F5 1 E5 2', 'D5 2 E5 1 F5 1 G5 4',
                 'E5 1 F5 1 G5 2 C6 2 G5 2', 'A5 2 G5 1 E5 1 C5 4', 'D5 1 E5 1 F5 2 A5 2 G5 1 F5 1', 'D5 2 B4 2 D5 4',
                 'A5 1 G5 1 F5 2 A5 2 C6 2', 'B5 2 G5 2 D5 4', 'G5 2 E5 1 G5 1 B5 2 G5 2', 'A5 2 E5 2 C5 4',
                 'F5 1 G5 1 A5 2 C6 2 A5 2', 'G5 1 A5 1 B5 2 D6 2 B5 2', 'C6 3 G5 1 E5 2 G5 2', 'C6 4 - 4'];
+  const HOP = ['G5 1 A5 1 B5 2 D6 2 B5 2', 'A5 2 D5 2 A5 1 B5 1 A5 2', 'G5 1 E5 1 G5 2 B5 2 G5 2', 'E5 2 G5 1 E5 1 D5 4',
+               'G5 1 A5 1 B5 2 D6 2 E6 2', 'D6 1 B5 1 A5 2 D5 2 - 2', 'E5 1 G5 1 A5 2 G5 2 E5 2', 'D5 2 E5 2 A5 4',
+               'B5 1 B5 1 B5 2 E6 2 B5 2', 'A5 1 G5 1 E5 2 G5 4', 'D6 1 B5 1 G5 2 B5 2 D6 2', 'E6 2 D6 2 A5 4',
+               'G5 1 A5 1 G5 1 E5 1 G5 2 A5 2', 'B5 1 A5 1 G5 1 A5 1 D6 4', 'B5 2 A5 2 G5 2 D5 2', 'G5 4 - 4'];
   const midi = s => ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[s[0]] + 12 * (+s.slice(-1) + 1);
-  const MEL = {};   // eighth index -> [midi, length in eighths]
-  TUNE.forEach((bar, b) => { const p = bar.split(' '); let at = b * 8; for (let i = 0; i < p.length; i += 2) { if (p[i] !== '-') MEL[at] = [midi(p[i]), +p[i + 1]]; at += +p[i + 1]; } });
-  const ARP = [0, 2, 1, 3, 2, 1, 3, 1], STEPS = TUNE.length * 8;
+  function song(tune, prog, bpm, swing, drums) {
+    const mel = {};   // eighth index -> [midi, length in eighths]
+    tune.forEach((bar, b) => { const p = bar.split(' '); let at = b * 8; for (let i = 0; i < p.length; i += 2) { if (p[i] !== '-') mel[at] = [midi(p[i]), +p[i + 1]]; at += +p[i + 1]; } });
+    return { mel, prog, E: 60 / bpm / 2, swing, drums, steps: tune.length * 8 };
+  }
+  const SONGS = {
+    sunny: song(SUNNY, ['C', 'Am', 'F', 'G', 'C', 'Am', 'F', 'G', 'F', 'G', 'Em', 'Am', 'F', 'G', 'C', 'C'], 100, .08, false),
+    game: song(HOP, ['G', 'D', 'Em', 'C', 'G', 'D', 'C', 'D', 'Em', 'C', 'G', 'D', 'C', 'D', 'G', 'G'], 132, .05, true),
+  };
+  const ARP = [0, 2, 1, 3, 2, 1, 3, 1];
+  let S = SONGS.sunny, songName = 'sunny';
 
   function playStep(i, t) {
-    const chord = CH[PROG[i >> 3]], k = i % 8;
-    const m = MEL[i];
+    const chord = CH[S.prog[i >> 3]], k = i % 8, m = S.mel[i], EIGHTH = S.E;
+    if (S.drums) {   // Lantern Hop: plucky lead, bouncing octave bass, off-beat chord plinks, little kick, snare and shaker
+      if (m) { tone(synthBus, t, hz(m[0]), m[1] * EIGHTH + .18, { vol: .17, type: 'triangle', partial: 2, pvol: .25 }); tone(synthBus, t, hz(m[0] + 12), .12, { vol: .04 }); }
+      if (k % 2 === 0) tone(synthBus, t, hz(chord[0] - 12 + (k % 4 ? 12 : 0)), EIGHTH * 1.6, { type: 'triangle', vol: .2, attack: .008 });
+      if (k === 1 || k === 5) tone(synthBus, t, hz(chord[2] + 12), .12, { vol: .06, partial: 3, pvol: .2 });
+      if (k === 3 || k === 7) tone(synthBus, t, hz(chord[3] + 12), .12, { vol: .06, partial: 3, pvol: .2 });
+      if (k === 0 || k === 4) tone(synthBus, t, 140, .16, { vol: .3, f2: 48, glide: .12 });
+      if (k === 2 || k === 6) hiss(synthBus, t, .1, .09, 2200, .7);
+      hiss(synthBus, t, .03, k % 2 ? .03 : .02, 8000, 1.5);
+      return;
+    }
     if (m) {   // music box melody (a little brighter on every second time round)
       tone(synthBus, t, hz(m[0]), m[1] * EIGHTH * 1.5 + .35, { vol: .2, partial: 4, pvol: loop % 2 ? .4 : .22 });
       if (loop % 2) tone(synthBus, t, hz(m[0] + 12), m[1] * EIGHTH + .2, { vol: .035, type: 'triangle' });
@@ -112,20 +138,31 @@ const Sound = (() => {
   function tick() {
     while (nextT < ctx.currentTime + .2) {
       playStep(step, nextT);
-      nextT += EIGHTH * (step % 2 ? .92 : 1.08);   // a gentle skip/swing
-      step = (step + 1) % STEPS; if (!step) loop++;
+      nextT += S.E * (step % 2 ? 1 - S.swing : 1 + S.swing);   // a gentle skip/swing
+      step = (step + 1) % S.steps; if (!step) loop++;
     }
   }
-  // sunny track everywhere, the calm lullaby on the journal pages, a night-market tune on Taipei day (day 6)
-  const mood = () => /^#\/journal/.test(location.hash) ? 'calm' : /^#\/\w+\/6(\/|$)/.test(location.hash) ? 'night' : 'sunny';
+  // sunny track everywhere, the calm lullaby on the journal pages, a night-market tune on Taipei day (day 6),
+  // and the made-live Lantern Hop in the Night Market Guard game (it has no recording)
+  const mood = () => /^#\/guard/.test(location.hash) ? 'game' : /^#\/journal/.test(location.hash) ? 'calm' : /^#\/\w+\/6(\/|$)/.test(location.hash) ? 'night' : 'sunny';
   function level() { const v = srcNode ? .55 : MUSIC_VOL; return ducked ? v * .3 : v; }
   function setBus(tc = .5) { musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(level(), ctx.currentTime, tc); }
   function startMusic() {
     if (!ctx || !st.music || ctx.state !== 'running') return;
-    const m = mood();
-    if (buf[m]) { if (curMood !== m) { stopSynth(); playTrack(m); } return; }
-    if (!srcNode && !timer) { nextT = ctx.currentTime + .1; timer = setInterval(tick, 50); setBus(.6); }
-    load(m).then(b => { if (b && st.music && !document.hidden && (timer || srcNode)) startMusic(); });
+    const m = mood(), file = FILES[m];
+    if (file && buf[m]) { if (curMood !== m) { stopSynth(); playTrack(m); } return; }
+    const want = SONGS[m] ? m : 'sunny';
+    if (!file && srcNode) fadeTrack();                         // the game tune has no recording: let the recording go
+    if (!srcNode && (!timer || songName !== want)) startSynth(want);
+    if (file) load(m).then(b => { if (b && st.music && !document.hidden && (timer || srcNode)) startMusic(); });
+  }
+  function startSynth(name) {
+    stopSynth(); S = SONGS[name]; songName = name; step = 0; loop = 0;
+    nextT = ctx.currentTime + .1; timer = setInterval(tick, 50); setBus(.6);
+  }
+  function fadeTrack() {
+    const o = srcNode; srcGain.gain.setTargetAtTime(0, ctx.currentTime, .3); setTimeout(() => { try { o.stop(); } catch (e) {} }, 1500);
+    srcNode = null; srcGain = null; curMood = null;
   }
   function playTrack(m) {
     const t = ctx.currentTime;
@@ -152,7 +189,7 @@ const Sound = (() => {
   document.addEventListener('pointerdown', e => {
     unlock();
     const el = e.target.closest('button, a, [data-go], .cell, .card, .bao-cover, .bao-fig, label, select');
-    if (!el || el.matches('[data-snd]')) return;
+    if (!el || el.matches('[data-snd], [data-quiet]')) return;
     if (el.matches('[data-lock], .locked')) return play('boop');
     if (el.matches('[data-color]')) { const all = [...el.parentNode.querySelectorAll('[data-color]')]; return play('drop', .75 + all.indexOf(el) * .07); }
     if (el.matches('[data-add], [data-bao], [data-icon], [data-emo], .card')) return play('pop');
