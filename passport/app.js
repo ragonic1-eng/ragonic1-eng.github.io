@@ -71,7 +71,7 @@ function toast(msg, ms = 2200) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 function confetti(emojis = ['🎉','⭐','🍓','🎈','💖','🌈']) {
-  const box = $('#confetti');
+  const box = $('#confetti'); Sound.play('sparkle');
   const bao = document.createElement('img'); bao.src = BAO('cheer'); bao.className = 'bao-pop'; box.appendChild(bao); setTimeout(() => bao.remove(), 1800);
   for (let i = 0; i < 40; i++) {
     const e = document.createElement('i');
@@ -173,6 +173,7 @@ routes[''] = async () => {
         <img class="pl" src="${ICON('plane')}" alt=""><div class="hill"></div><img class="car" src="${ICON('taxi')}" alt=""><img class="tr t1" src="${ICON('big-tree')}" alt=""><img class="tr t2" src="${ICON('pine-tree')}" alt=""></div>
       ${baoFig('wave', 'bao-cover', 'Bao the bear says hi')}
       <button class="gear hold" id="gear" aria-label="Grown-ups: hold">⚙️<span class="fill"></span></button>
+      ${Sound.buttons()}
       <div class="cloud" id="cloud-chip"></div>
     </div>
     <div class="days">${DAYS.map((d, i) => {
@@ -194,6 +195,7 @@ routes[''] = async () => {
     </div>
   </div>`;
   holdToOpen($('#gear'), () => go('#/parent'));
+  Sound.paintAll();
   $('.bao-cover').onclick = () => Buddy.show();
   Sync.paintChip();
 };
@@ -271,7 +273,7 @@ class Pad {
     if (this.tool.kind === 'fill') {
       if (!this.mask) { toast('Pick a colouring page first 🎨'); return; }
       const [x, y] = this.pt(e), s = { kind:'fill', color:this.tool.color, size:0, pts:[[Math.round(x), Math.round(y), 0]] };
-      if (this.paintFill(this.ctx, s)) { this.strokes.push(s); this.redo = []; this.onchange && this.onchange(); }
+      if (this.paintFill(this.ctx, s)) { Sound.play('bloop'); this.strokes.push(s); this.redo = []; this.onchange && this.onchange(); }
       return;
     }
     try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -770,8 +772,8 @@ routes.bingo = async n => {
     const i = +c.dataset.i; on[i] = !on[i]; c.classList.toggle('on', on[i]);
     await DB.kset('bingo-' + n, on);
     const k = LINES.filter(l => l.every(j => on[j])).length;
-    if (k > had) confetti(['🎯', '🎉', d.bingo[i][0], '⭐']);
-    if (on[i]) { c.classList.remove('wiggle'); void c.offsetWidth; c.classList.add('wiggle'); }
+    if (k > had) { Sound.play('cheer'); confetti(['🎯', '🎉', d.bingo[i][0], '⭐']); }
+    if (on[i]) { Sound.play('chime'); c.classList.remove('wiggle'); void c.offsetWidth; c.classList.add('wiggle'); }
     if (on.every(Boolean)) confetti(['🏆', '🎉', '⭐', '🥳']);
     had = k; banner();
   });
@@ -824,12 +826,12 @@ routes.match = async () => {
     moves++; $('#mv').textContent = '🔁 Moves: ' + moves;
     const [[a, ea], [b, eb]] = open; open = [];
     if (a.e === b.e) {
-      a.done = b.done = true; ea.classList.add('done'); eb.classList.add('done');
+      a.done = b.done = true; Sound.play('chime'); ea.classList.add('done'); eb.classList.add('done');
       if (cards.every(x => x.done)) {
         confetti(['🃏', '🎉', '⭐', '🏅']);
         if (!best || moves < best) { await DB.kset('match-best', moves); toast(`New record: ${moves} moves! 🏅`, 3000); } else toast(`You did it in ${moves} moves! 🎉`, 3000);
       }
-    } else { lock = true; await sleep(800); a.up = b.up = false; ea.classList.remove('up'); eb.classList.remove('up'); lock = false; }
+    } else { lock = true; setTimeout(() => Sound.play('aww'), 300); await sleep(800); a.up = b.up = false; ea.classList.remove('up'); eb.classList.remove('up'); lock = false; }
   });
 };
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -1231,15 +1233,16 @@ const Voice = {
     speechSynthesis.cancel(); if (!this.en) this.pick();
     const parts = noEmoji(text).split(/([㐀-鿿]+)/).filter(p => p.trim());
     if (!parts.length) return done && done();
+    Sound.duck(true); clearTimeout(this._duck); this._duck = setTimeout(() => Sound.duck(false), 3000 + text.length * 90);   // music goes quiet while Bao talks
     parts.forEach((p, i) => {
       const zh = /[㐀-鿿]/.test(p), u = new SpeechSynthesisUtterance(zh ? p : p.replace(/[()]/g, ', '));
       const v = zh ? this.zh : this.en; if (v) u.voice = v;
       u.lang = zh ? 'zh-TW' : (v ? v.lang : 'en-GB'); u.pitch = zh ? 1.1 : 1.3; u.rate = zh ? .75 : .95;
-      if (i === parts.length - 1) { u.onend = u.onerror = () => done && done(); }
+      if (i === parts.length - 1) { u.onend = u.onerror = () => { clearTimeout(this._duck); Sound.duck(false); done && done(); }; }
       speechSynthesis.speak(u);
     });
   },
-  stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); },
+  stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); Sound.duck(false); },
 };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => Voice.pick();
 
@@ -1578,7 +1581,7 @@ async function missionHTML(n) {
   if (all && !(await DB.kget('badge-' + n))) {
     await DB.kset('badge-' + n, Date.now());
     const k = await Rewards.badges(), prize = PRIZES.find(p => p.at === k);
-    setTimeout(() => { confetti(['⭐', '🐻', '🎉', dayOf(n).emoji]); toast(`You earned your Day ${n} Bao badge! ⭐${prize ? ` You unlocked the ${prize.name}!` : ''}`, 4500); Voice.say(`Wow! You earned your Day ${n} badge!${prize ? ` And you unlocked the ${prize.name}!` : ''} I'm so proud of you!`); }, 400);
+    setTimeout(() => { Sound.play('fanfare'); confetti(['⭐', '🐻', '🎉', dayOf(n).emoji]); toast(`You earned your Day ${n} Bao badge! ⭐${prize ? ` You unlocked the ${prize.name}!` : ''}`, 4500); Voice.say(`Wow! You earned your Day ${n} badge!${prize ? ` And you unlocked the ${prize.name}!` : ''} I'm so proud of you!`); }, 400);
   }
   return `<div class="mission ${all ? 'done' : ''}"><div class="m-head"><img src="${BAO(all ? 'cheer' : 'think')}" alt=""><div><b>Bao's mission</b><span>${all ? `Day ${n} badge earned! ⭐` : `${done} of ${m.length} done. Finish all 4 for a badge!`}</span></div>${all ? '<div class="badge">⭐<small>DAY ' + n + '</small></div>' : ''}</div>
     <div class="m-list">${m.map(([e, t, ok, go]) => `<button class="m-item ${ok ? 'ok' : ''}" data-go="${go}"><span class="m-e">${e}</span><span>${t}</span><span class="m-c">${ok ? '✓' : ''}</span></button>`).join('')}</div></div>`;
