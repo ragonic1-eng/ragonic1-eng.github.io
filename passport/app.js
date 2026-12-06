@@ -39,7 +39,15 @@ const COLORS = ['#2b2340','#e5533d','#f28c28','#f2b632','#4f9a4f','#1f8a8a','#4f
 const PAGE_W = 1240, PAGE_H = 1754;            // A4 at 150 dpi
 const FONT_D = 'Fredoka', FONT_B = 'Andika';
 const KID = 'Explorer';   // the child's real name is typed in Grown-ups and stays on the iPad, never in this public code
-const BAO = pose => `art/bao-${pose}.svg`;      // Bao the bear (code-drawn SVG, original character)
+const BAO = pose => `art/bao-${pose}.svg`;
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const ICON = name => `art/icons/${slug(name)}.svg`;
+const COLOR_PAGES = ['strawberry', 'sheep', 'capybara', 'duckling', 'goat', 'butterfly', 'teapot', 'taipei-101', 'ferris-wheel', 'lantern', 'bubble-tea', 'ice-cream', 'plane', 'teddy', 'home', 'flower'];
+const DAY_PIC = ['plane', 'strawberry', 'sheep', 'duckling', 'capybara', 'ferris-wheel', 'home'];   // each day's chibi picture
+const dayPic = (d, cls = 'dpic') => `<img class="${cls}" src="${ICON(DAY_PIC[d.n - 1])}" alt="">`;   // code-drawn car-bingo pictures (art-src/make_icons.py)      // Bao the bear (code-drawn SVG, original character)
+// Bao as a little figure: the pose plus two overlays the app animates (blinking eyes, a talking mouth).
+// --d starts each figure's bob and blink at a different moment, so several Baos never move in lockstep.
+const baoFig = (pose, cls = '', label = '') => `<span class="bao-fig ${cls}" data-pose="${pose}" style="--d:-${(Math.random() * 4).toFixed(2)}s" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><img class="pose" src="${BAO(pose)}" alt=""><img class="blink" src="${BAO('blink')}" alt=""><img class="mouth" src="${BAO('mouth')}" alt=""></span>`;
 const imgCache = {};
 function loadImg(src) { return imgCache[src] || (imgCache[src] = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; })); }
 
@@ -50,10 +58,13 @@ const app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const dayOf = n => DAYS[n - 1];
-function taipeiToday() {
-  const s = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
-  const d = DAYS.find(d => d.date === s); return d ? d.n : 0;
-}
+const taipeiDate = () => new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
+function taipeiToday() { const s = taipeiDate(), d = DAYS.find(d => d.date === s); return d ? d.n : 0; }
+const sleepsTo = iso => Math.round((Date.parse(iso) - Date.parse(taipeiDate())) / 864e5);   // whole days from today (Taipei) to that date
+// What each day will be like, said before it comes, to build up excitement.
+const TEASE = { 1:'We fly on a big plane to Taiwan!', 2:"We'll pick strawberries and drive up into the mountains!", 3:"We'll meet fluffy sheep and walk high up in the sky!",
+  4:"We'll see pretty pottery, meet baby ducks and go through a super long tunnel!", 5:"We'll meet capybaras and feed baby goats!",
+  6:'Wooden toys, rides and night-market lights in Taipei!', 7:'We fly home and tell everyone about our adventure!' };
 function prettyDate(iso) { const [y, m, d] = iso.split('-').map(Number); return `${d} December ${y}`; }
 function toast(msg, ms = 2200) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -136,6 +147,8 @@ async function render() {
   const [, name = '', a, b] = (location.hash || '#/').split('/');
   const fn = routes[name] || routes[''];
   window.scrollTo(0, 0);
+  document.body.dataset.screen = routes[name] ? name || 'home' : 'home';
+  MapView.on = name === 'map';
   Buddy.where(routes[name] ? name : '', a && Number(a));
   await fn(a && Number(a), b);
 }
@@ -155,8 +168,10 @@ routes[''] = async () => {
       <div class="kicker">PASSPORT · 護照 · 2026</div>
       <h1>${esc(name)}'s Taiwan Adventure</h1>
       <div class="who">7 – 13 December 2026 · 7 days of fun</div>
-      <div class="route">✈️ 🍓 🐑 🐥 🐐 🎡 🏠</div>
-      <img class="bao-cover" src="${BAO('wave')}" alt="Bao the bear says hi">
+      <div class="route">${DAYS.map(d => dayPic(d, 'rpic')).join('')}</div>
+      <div class="sky" aria-hidden="true"><img class="cl c1" src="${ICON('cloud')}" alt=""><img class="cl c2" src="${ICON('cloud')}" alt=""><img class="cl c3" src="${ICON('rainbow')}" alt="">
+        <img class="pl" src="${ICON('plane')}" alt=""><div class="hill"></div><img class="car" src="${ICON('taxi')}" alt=""><img class="tr t1" src="${ICON('big-tree')}" alt=""><img class="tr t2" src="${ICON('pine-tree')}" alt=""></div>
+      ${baoFig('wave', 'bao-cover', 'Bao the bear says hi')}
       <button class="gear hold" id="gear" aria-label="Grown-ups: hold">⚙️<span class="fill"></span></button>
       <div class="cloud" id="cloud-chip"></div>
     </div>
@@ -164,15 +179,18 @@ routes[''] = async () => {
       const cnt = items.filter(x => x.day === d.n).length;
       return `<button class="day-card ${today === d.n ? 'today' : ''}" style="--c:${d.c};--tilt:${[-1.2, .9, -.6, 1.3, -1, .7, -.8][i]}deg" data-go="#/day/${d.n}">
         <span class="tape"></span>${today === d.n ? '<span class="today-flag">TODAY</span>' : ''}
-        <div class="num">DAY ${d.n}</div><div class="emo">${d.emoji}</div>
+        <div class="num">DAY ${d.n}</div><div class="emo">${dayPic(d)}</div>
         <h3>${d.title}</h3><div class="date">${d.wd} · ${prettyDate(d.date)}</div>
         ${badges[d.n] ? '<span class="d-badge" title="Bao badge">⭐</span>' : ''}
         ${cnt ? `<div class="ink">${cnt}<br>${cnt === 1 ? 'MEMORY' : 'MEMORIES'}</div>` : ''}
       </button>`; }).join('')}
+      <button class="day-card map-card" style="--c:#1f8a8a;--tilt:1deg" data-go="#/map"><span class="tape"></span>
+        <div class="num">BAO'S MAP</div><div class="emo"><img class="dpic" src="art/taiwan-map.svg" alt="" style="border-radius:14px"></div><h3>Where are we?</h3><div class="date">${esc(MapView.nowNext())}</div></button>
     </div>
     <div class="home-actions">
       <button class="btn" data-go="#/book">📖 My Memory Book</button>
       <button class="btn teal" data-go="#/match">🃏 Memory Game</button>
+      <button class="btn gold" data-go="#/rewards">🏆 My Treasure Chest</button>
     </div>
   </div>`;
   holdToOpen($('#gear'), () => go('#/parent'));
@@ -199,9 +217,9 @@ routes.day = async n => {
   const found = ((await DB.kget('bingo-' + n)) || []).filter(Boolean).length;
   app.innerHTML = `<div class="screen" style="--c:${d.c}">
     ${bar(`Day ${d.n}`, `${d.wd} · ${prettyDate(d.date)}`)}
-    <div class="day-hero"><div class="big">${d.emoji}</div><h2>${d.title}</h2><div class="zh">${d.zh}</div>
+    <div class="day-hero"><div class="big">${dayPic(d)}</div><h2>${d.title}</h2><div class="zh">${d.zh}</div>
       <div class="places">${d.places.map(p => `<span>📍 ${esc(p)}</span>`).join('')}</div></div>
-    <div class="bao-says"><img src="${BAO(n === 7 ? 'think' : 'cheer')}" alt="Bao"><p>${esc(d.say)}</p></div>
+    <div class="bao-says">${baoFig(n === 7 ? 'think' : 'cheer', '', 'Bao')}<p>${esc(d.say)}</p></div>
     ${await missionHTML(n)}
     <div class="acts">
       <button class="act" data-go="#/draw/${n}/new"><span class="i">🖍️</span><b>Draw</b><span>${esc(d.prompts[0])}</span>${drawings.length ? `<span class="count">${drawings.length}</span>` : ''}</button>
@@ -210,6 +228,7 @@ routes.day = async n => {
       <button class="act" data-go="#/bingo/${n}"><span class="i">🎯</span><b>Car Bingo</b><span>Spot things out of the window!</span>${found ? `<span class="count">${found}/9</span>` : ''}</button>
       <button class="act" data-go="#/journal/${n}"><span class="i">😊</span><b>My Day</b><span>How was today? Faces, weather, best thing</span>${journal ? '<span class="count">✓</span>' : ''}</button>
       <button class="act" data-go="#/match"><span class="i">🃏</span><b>Memory Game</b><span>Find the matching pairs</span></button>
+      <button class="act" data-go="#/map/${n}"><span class="i">🗺️</span><b>Bao's Map</b><span>Where do we go on Day ${n}?</span></button>
     </div>
     ${drawings.length ? `<div class="shelf"><h3>🖍️ My drawings</h3><div class="thumbs">${drawings.map(i => `<button class="thumb" style="background-image:url(${blobURL(i)})" data-go="#/draw/${n}/${i.id}"></button>`).join('')}</div></div>` : ''}
     ${stamps.length ? `<div class="shelf"><h3>📷 My stamps</h3><div class="thumbs">${stamps.map(i => `<div class="thumb sq" style="background-image:url(${blobURL(i)})"><button class="x" data-del="${i.id}" aria-label="Delete">✕</button></div>`).join('')}</div></div>` : ''}
@@ -229,7 +248,7 @@ routes.day = async n => {
 /* =========================================================== DRAW PAD */
 class Pad {
   constructor(canvas, w, h, bg = '#fffdf7') {
-    Object.assign(this, { canvas, w, h, bg, strokes:[], redo:[], cur:null, penSeen:false, bgImg:null });
+    Object.assign(this, { canvas, w, h, bg, strokes:[], redo:[], cur:null, penSeen:false, bgImg:null, mirror:false, page:null, mask:null, top:null, regions:new Map() });
     canvas.width = w; canvas.height = h;
     this.ctx = canvas.getContext('2d');
     this.tool = { kind:'crayon', color:COLORS[1], size:2 };
@@ -249,8 +268,14 @@ class Pad {
     if (e.pointerType === 'pen') this.penSeen = true;
     else if (e.pointerType === 'touch' && this.penSeen) return;   // palm rejection once the Pencil is used
     e.preventDefault();
+    if (this.tool.kind === 'fill') {
+      if (!this.mask) { toast('Pick a colouring page first 🎨'); return; }
+      const [x, y] = this.pt(e), s = { kind:'fill', color:this.tool.color, size:0, pts:[[Math.round(x), Math.round(y), 0]] };
+      if (this.paintFill(this.ctx, s)) { this.strokes.push(s); this.redo = []; this.onchange && this.onchange(); }
+      return;
+    }
     try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    this.cur = { ...this.tool, pts:[this.pt(e)], id:e.pointerId };
+    this.cur = { ...this.tool, mirror:this.mirror, pts:[this.pt(e)], id:e.pointerId };
     this.drawSeg(this.ctx, this.cur, 0);
   }
   move(e) {
@@ -264,17 +289,32 @@ class Pad {
   }
   up(e) {
     if (!this.cur || e.pointerId !== this.cur.id) return;
-    this.strokes.push({ kind:this.cur.kind, color:this.cur.color, size:this.cur.size, pts:this.cur.pts.map(p => p.map(v => Math.round(v * 10) / 10)) });
+    this.strokes.push({ kind:this.cur.kind, color:this.cur.color, size:this.cur.size, ...(this.cur.mirror ? { mirror:true } : {}), pts:this.cur.pts.map(p => p.map(v => Math.round(v * 10) / 10)) });
     this.redo = []; this.cur = null; this.onchange && this.onchange();
   }
   drawSeg(ctx, s, i) {
     const pts = s.pts; if (i < 0) i = 0;
     const a = pts[i], b = pts[i + 1] || pts[i];
+    this.drawOne(ctx, s, a, b, i);
+    if (s.mirror) this.drawOne(ctx, s, [this.w - a[0], a[1], a[2]], [this.w - b[0], b[1], b[2]], i);
+  }
+  drawOne(ctx, s, a, b, i) {
     const base = [6, 14, 30][s.size] || 14;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (s.kind === 'eraser') { ctx.strokeStyle = this.bg; ctx.lineWidth = base * 2.2; line(ctx, a, b); }
     else if (s.kind === 'pencil') { ctx.strokeStyle = s.color; ctx.lineWidth = base * .35 * (.4 + b[2] * 1.2); line(ctx, a, b); }
     else if (s.kind === 'brush') { ctx.strokeStyle = s.color; ctx.lineWidth = base * 1.4 * (.35 + b[2] * 1.1); line(ctx, a, b); }
+    else if (s.kind === 'rainbow') { ctx.strokeStyle = `hsl(${(i * 7) % 360} 90% 66%)`; ctx.lineWidth = base * 1.25; line(ctx, a, b); }
+    else if (s.kind === 'sparkle') {
+      ctx.strokeStyle = s.color; ctx.shadowColor = '#fff6c8'; ctx.shadowBlur = base * .8; ctx.lineWidth = base * .8; line(ctx, a, b);
+      if (i % 4 === 0) {   // little stars scattered along the stroke (same every redraw)
+        const r = base * (.45 + (Math.abs(Math.sin(i * 7.3)) * .5)), ox = Math.sin(i * 12.9898) * base * 1.6, oy = Math.cos(i * 78.233) * base * 1.6;
+        ctx.shadowBlur = 0; ctx.fillStyle = i % 8 ? '#ffffff' : '#ffe597'; ctx.beginPath();
+        const x = b[0] + ox, y = b[1] + oy, k = r * .3;
+        ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x + k, y - k, x + r, y); ctx.quadraticCurveTo(x + k, y + k, x, y + r);
+        ctx.quadraticCurveTo(x - k, y + k, x - r, y); ctx.quadraticCurveTo(x - k, y - k, x, y - r); ctx.fill();
+      }
+    }
     else { // crayon: waxy, a bit grainy
       ctx.strokeStyle = s.color; const w = base * (.55 + b[2] * .9);
       ctx.globalAlpha = .9; ctx.lineWidth = w; line(ctx, a, b);
@@ -292,7 +332,59 @@ class Pad {
   redraw() {
     const c = this.ctx; c.save(); c.globalAlpha = 1; c.fillStyle = this.bg; c.fillRect(0, 0, this.w, this.h); c.restore();
     if (this.bgImg) drawCover(c, this.bgImg, 0, 0, this.w, this.h, .35);
-    for (const s of this.strokes) for (let i = 0; i < Math.max(1, s.pts.length - 1); i++) this.drawSeg(c, s, i);
+    for (const s of this.strokes) {
+      if (s.kind === 'fill') { this.paintFill(c, s); continue; }
+      for (let i = 0; i < Math.max(1, s.pts.length - 1); i++) this.drawSeg(c, s, i);
+    }
+  }
+  // Colouring page: the line art sits on its own canvas above the drawing (multiply), so colour always stays under the lines
+  async setPage(slug) {
+    this.page = slug || null; this.mask = null; this.regions.clear();
+    if (this.top) { this.top.remove(); this.top = null; }
+    if (slug) {
+      const img = await loadImg(`art/color/${slug}.svg`);
+      const top = document.createElement('canvas'); top.width = this.w; top.height = this.h; top.className = 'pad-top';
+      const t = top.getContext('2d'), S = Math.min(this.w, this.h) * .94;
+      t.fillStyle = '#ffffff'; t.fillRect(0, 0, this.w, this.h); t.drawImage(img, (this.w - S) / 2, (this.h - S) / 2, S, S);
+      const d = t.getImageData(0, 0, this.w, this.h).data, m = new Uint8Array(this.w * this.h);
+      for (let i = 0; i < m.length; i++) m[i] = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] < 600 ? 1 : 0;   // the lines are walls
+      this.mask = m; this.canvas.after(top); this.top = top;
+    }
+    this.redraw();
+  }
+  region(x, y) {
+    const { w, h, mask } = this, key = x + ',' + y;
+    if (this.regions.has(key)) return this.regions.get(key);
+    let seed = -1;   // tapped right on a line? use the nearest open pixel
+    for (let r = 0; r <= 8 && seed < 0; r++) for (let dy = -r; dy <= r && seed < 0; dy++) for (let dx = -r; dx <= r; dx++) {
+      const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h && !mask[Y * w + X]) { seed = Y * w + X; break; }
+    }
+    if (seed < 0) return null;
+    const reg = new Uint8Array(w * h), stack = [seed]; reg[seed] = 1;
+    while (stack.length) {
+      const i = stack.pop(), X = i % w;
+      for (const j of [X > 0 ? i - 1 : -1, X < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < reg.length && !reg[j] && !mask[j]) { reg[j] = 1; stack.push(j); }
+    }
+    for (let pass = 0; pass < 3; pass++) {   // grow under the line edge so no white rim shows
+      const add = [];
+      for (let i = w; i < reg.length - w; i++) if (!reg[i] && (reg[i - 1] || reg[i + 1] || reg[i - w] || reg[i + w])) add.push(i);
+      for (const i of add) reg[i] = 1;
+    }
+    if (this.regions.size > 24) this.regions.delete(this.regions.keys().next().value);
+    this.regions.set(key, reg); return reg;
+  }
+  paintFill(ctx, s) {
+    if (!this.mask) return false;
+    const reg = this.region(s.pts[0][0], s.pts[0][1]); if (!reg) return false;
+    const img = ctx.getImageData(0, 0, this.w, this.h), d = img.data, c = s.color.replace('#', '');
+    const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+    for (let i = 0; i < reg.length; i++) if (reg[i]) { const k = i * 4; d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255; }
+    ctx.putImageData(img, 0, 0); return true;
+  }
+  flat() {   // the picture as saved: drawing plus the colouring page's lines
+    if (!this.top) return this.canvas;
+    const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;
+    const x = c.getContext('2d'); x.drawImage(this.canvas, 0, 0); x.globalCompositeOperation = 'multiply'; x.drawImage(this.top, 0, 0); return c;
   }
   undo() { if (this.strokes.length) { this.redo.push(this.strokes.pop()); this.redraw(); this.onchange && this.onchange(); } }
   redoIt() { if (this.redo.length) { this.strokes.push(this.redo.pop()); this.redraw(); this.onchange && this.onchange(); } }
@@ -308,7 +400,9 @@ function drawContain(ctx, img, x, y, w, h) {
   ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
   return { x:x + (w - iw) / 2, y:y + (h - ih) / 2, w:iw, h:ih };
 }
-function toolbarHTML() {
+function toolbarHTML(opt = {}) {
+  const pen = (k, ico, label, at) => { const open = (opt.pens || []).includes(k);
+    return `<button class="tool ${open ? '' : 'locked'}" data-kind="${k}" ${open ? '' : `data-lock="${at}"`}><img src="${ICON(ico)}" alt="">${open ? '' : '<i class="lk">🔒</i>'}<small>${label}</small></button>`; };
   return `<div class="tools">
     ${COLORS.map((c, i) => `<button class="swatch ${i === 1 ? 'on' : ''}" style="background:${c}" data-color="${c}" aria-label="colour"></button>`).join('')}
   </div>
@@ -317,6 +411,9 @@ function toolbarHTML() {
     <button class="tool" data-kind="pencil">✏️<small>Pencil</small></button>
     <button class="tool" data-kind="brush">🖌️<small>Paint</small></button>
     <button class="tool" data-kind="eraser">🧽<small>Rubber</small></button>
+    ${opt.fill ? '<button class="tool" data-kind="fill">🪣<small>Fill</small></button>' : ''}
+    ${opt.pens ? pen('rainbow', 'rainbow', 'Rainbow', 3) + pen('sparkle', 'star', 'Sparkle', 5) : ''}
+    <button class="tool" data-act="mirror"><img src="${ICON('butterfly')}" alt=""><small>Mirror</small></button>
     <div class="sizes">${[0, 1, 2].map(s => `<button data-size="${s}" class="${s === 1 ? 'on' : ''}"><i style="width:${[8, 16, 28][s]}px;height:${[8, 16, 28][s]}px"></i></button>`).join('')}</div>
     <span class="spacer"></span>
     <button class="tool" data-act="undo">↩️<small>Undo</small></button>
@@ -327,7 +424,10 @@ function toolbarHTML() {
 function wireToolbar(root, pad) {
   $$('[data-color]', root).forEach(b => b.onclick = () => { $$('[data-color]', root).forEach(x => x.classList.remove('on')); b.classList.add('on'); pad.tool.color = b.dataset.color; if (pad.tool.kind === 'eraser') selectKind('crayon'); });
   const selectKind = k => { pad.tool.kind = k; $$('[data-kind]', root).forEach(x => x.classList.toggle('on', x.dataset.kind === k)); };
-  $$('[data-kind]', root).forEach(b => b.onclick = () => selectKind(b.dataset.kind));
+  $$('[data-kind]', root).forEach(b => b.onclick = () => b.dataset.lock
+    ? toast(`Earn ${b.dataset.lock} Bao badges to unlock this pen! 🔒`, 3000) : selectKind(b.dataset.kind));
+  const mir = $('[data-act=mirror]', root);
+  if (mir) mir.onclick = () => { pad.mirror = !pad.mirror; mir.classList.toggle('on', pad.mirror); toast(pad.mirror ? 'Mirror on: both sides draw together 🦋' : 'Mirror off'); };
   $$('[data-size]', root).forEach(b => b.onclick = () => { $$('[data-size]', root).forEach(x => x.classList.remove('on')); b.classList.add('on'); pad.tool.size = +b.dataset.size; });
   $('[data-act=undo]', root).onclick = () => pad.undo();
   $('[data-act=redo]', root).onclick = () => pad.redoIt();
@@ -340,21 +440,38 @@ routes.draw = async (n, id) => {
   let pi = item ? item.prompt : ((await DB.byDay(n)).filter(i => i.type === 'drawing').length % d.prompts.length);
   app.innerHTML = `<div class="screen draw-wrap" style="--c:${d.c}">
     ${bar('Draw', `Day ${n} · ${d.title}`, `#/day/${n}`)}
-    <div class="prompt"><img class="bao-mini" src="${BAO('think')}" alt=""><span id="ptxt">${esc(d.prompts[pi])}</span><button id="pnext" aria-label="Another idea">🔄</button></div>
+    <div class="prompt"><img class="bao-mini" src="${BAO('think')}" alt=""><span id="ptxt">${esc(d.prompts[pi])}</span><button id="pnext" aria-label="Another idea">🔄</button>
+      <button class="btn small gold" id="pages">🎨 Colour a picture</button></div>
     <div class="draw-main"><div class="canvas-box"><canvas id="pad"></canvas></div>
-    <div class="side">${toolbarHTML()}
+    <div class="side">${toolbarHTML({ fill:true, pens:await Rewards.pens() })}
     <div class="tools"><span class="spacer"></span><button class="btn teal" id="save">💾 Save</button></div></div></div>
   </div>`;
   const pad = new Pad($('#pad'), 1600, 1200);
   if (item && item.strokes) { pad.strokes = item.strokes; pad.redraw(); }
+  if (item && item.page) await pad.setPage(item.page);
   wireToolbar(app, pad);
+  $('#pages').onclick = () => {
+    const box = document.createElement('div'); box.className = 'pages-pick';
+    box.innerHTML = `<div class="pp-card"><h3>Pick a picture to colour</h3><div class="pp-grid">
+      <button data-page=""><span class="blank">📄</span><small>Blank page</small></button>
+      ${COLOR_PAGES.map(p => `<button data-page="${p}"><img src="art/color/${p}.svg" alt=""><small>${p.replace(/-/g, ' ')}</small></button>`).join('')}</div>
+      <button class="btn ghost small" data-page="x">Close</button></div>`;
+    document.body.appendChild(box);
+    box.onclick = async e => {
+      const b = e.target.closest('[data-page]'); if (!b && e.target !== box) return;
+      box.remove(); if (!b || b.dataset.page === 'x') return;
+      if (pad.strokes.length && !confirm('Start a new picture? This drawing will be cleared.')) return;
+      pad.strokes = []; pad.redo = []; await pad.setPage(b.dataset.page || null); dirty = !!b.dataset.page;
+      if (b.dataset.page) { $$('[data-kind]', app).forEach(x => x.classList.toggle('on', x.dataset.kind === 'fill')); pad.tool.kind = 'fill'; toast('Tap a space to fill it with colour! 🪣'); }
+    };
+  };
   let dirty = false; pad.onchange = () => dirty = true;
   $('#pnext').onclick = () => { pi = (pi + 1) % d.prompts.length; $('#ptxt').textContent = d.prompts[pi]; };
   const save = async (quiet) => {
     if (!pad.strokes.length) return;
-    const blob = await canvasToBlob(pad.canvas, 'image/png');
+    const blob = await canvasToBlob(pad.flat(), 'image/png');
     item = item || { id:'draw-' + uid(), day:n, type:'drawing' };
-    Object.assign(item, { blob, strokes:pad.strokes, prompt:pi, promptText:d.prompts[pi], name:`drawing-${item.id.slice(5)}.png` });
+    Object.assign(item, { blob, strokes:pad.strokes, page:pad.page, prompt:pi, promptText:d.prompts[pi], name:`drawing-${item.id.slice(5)}.png` });
     await saveItem(item); dirty = false;
     if (!quiet) { confetti(['🖍️', '⭐', d.emoji, '🎨']); toast('Saved in your passport! ⭐'); setTimeout(() => go(`#/day/${n}`), 900); }
   };
@@ -526,9 +643,10 @@ routes.board = async n => {
   const items = await DB.byDay(n);
   const stamps = items.filter(i => i.type === 'stamp');
   const byId = Object.fromEntries(stamps.map(s => [s.id, s]));
-  let placed = ((await DB.kget('board-' + n)) || []).filter(p => p.emoji || p.bao || byId[p.ref]);
+  let placed = ((await DB.kget('board-' + n)) || []).filter(p => p.emoji || p.icon || p.bao || byId[p.ref]);
   let sel = -1, dirty = false;
-  const emojis = [...new Set(d.bingo.map(b => b[0]).concat(EXTRA_STICKERS))];
+  const icons = [...new Set(d.bingo.map(b => b[1]).concat(['Star', 'Heart', 'Rainbow'], await Rewards.stickers()))];
+  const emojis = EXTRA_STICKERS.filter(e => !['⭐','❤️','🌈'].includes(e));
   app.innerHTML = `<div class="screen" style="--c:${d.c}">
     ${bar('Sticker Page', `Day ${n} · ${d.title}`, `#/day/${n}`)}
     <div class="board-wrap">
@@ -541,7 +659,7 @@ routes.board = async n => {
         <h4>🐻 Bao stickers</h4>
         <div class="grid">${['wave', 'cheer', 'think', 'sleepy'].map(p => `<button data-bao="${p}" style="background-image:url(${BAO(p)})"></button>`).join('')}</div>
         <h4>✨ Stickers</h4>
-        <div class="grid">${emojis.map(e => `<button data-emo="${e}">${e}</button>`).join('')}</div>
+        <div class="grid">${icons.map(t => `<button data-icon="${slug(t)}" style="background-image:url(${ICON(t)})" aria-label="${esc(t)}"></button>`).join('')}${emojis.map(e => `<button data-emo="${e}">${e}</button>`).join('')}</div>
         <div style="margin-top:16px"><button class="btn teal" id="done" style="width:100%">💾 Save page</button></div>
       </div>
     </div></div>`;
@@ -554,6 +672,7 @@ routes.board = async n => {
       el.style.transform = `translate(-50%,-50%) rotate(${p.r}deg)`;
       if (p.emoji) { el.innerHTML = `<span class="e">${p.emoji}</span>`; }
       else if (p.bao) el.innerHTML = `<img src="${BAO(p.bao)}" alt="">`;
+      else if (p.icon) el.innerHTML = `<img src="${ICON(p.icon)}" alt="">`;
       else el.innerHTML = `<img src="${blobURL(byId[p.ref])}" alt="">`;
       board.appendChild(el);
       if (p.emoji) { const e = el.firstChild; const fit = () => e.style.fontSize = (board.clientWidth * p.s * .85) + 'px'; fit(); }
@@ -576,6 +695,7 @@ routes.board = async n => {
   const persist = () => DB.kset('board-' + n, placed);
   $$('[data-add]').forEach(b => b.onclick = () => { placed.push({ ref:b.dataset.add, x:.5, y:.5, s:.34, r:(Math.random() * 12 - 6) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
   $$('[data-bao]').forEach(b => b.onclick = () => { placed.push({ bao:b.dataset.bao, x:.3 + Math.random() * .4, y:.35 + Math.random() * .4, s:.26, r:(Math.random() * 14 - 7) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
+  $$('[data-icon]').forEach(b => b.onclick = () => { placed.push({ icon:b.dataset.icon, x:.3 + Math.random() * .4, y:.3 + Math.random() * .4, s:.18, r:(Math.random() * 20 - 10) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
   $$('[data-emo]').forEach(b => b.onclick = () => { placed.push({ emoji:b.dataset.emo, x:.3 + Math.random() * .4, y:.3 + Math.random() * .4, s:.16, r:(Math.random() * 20 - 10) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
   let drag = null;
   board.addEventListener('pointerdown', e => {
@@ -621,6 +741,7 @@ async function renderBoardPage(n, placed, byId) {
     const w = p.s * PAGE_W;
     if (p.emoji) { ctx.font = `${w * .85}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.emoji, 0, 0); }
     else if (p.bao) { const img = await loadImg(BAO(p.bao)); ctx.drawImage(img, -w / 2, -w / 2, w, w); }
+    else if (p.icon) { const img = await loadImg(ICON(p.icon)); ctx.drawImage(img, -w / 2, -w / 2, w, w); }
     else {
       const img = await blobToImage(byId[p.ref].blob), h = w * img.height / img.width;
       ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
@@ -640,7 +761,7 @@ routes.bingo = async n => {
   app.innerHTML = `<div class="screen" style="--c:${d.c}">
     ${bar('Car Bingo', `Day ${n} · Spot them out of the window!`, `#/day/${n}`)}
     <div class="bingo-banner" id="bb"></div>
-    <div class="bingo">${d.bingo.map(([e, en, zh], i) => `<button class="cell ${on[i] ? 'on' : ''}" data-i="${i}"><span class="e">${e}</span><b>${en}</b><small>${zh}</small><span class="mark">FOUND!</span></button>`).join('')}</div>
+    <div class="bingo">${d.bingo.map(([e, en, zh], i) => `<button class="cell ${on[i] ? 'on' : ''}" data-i="${i}"><img class="e" src="${ICON(en)}" alt=""><b>${en}</b><small>${zh}</small><span class="mark">FOUND!</span></button>`).join('')}</div>
     <div class="row" style="justify-content:center;margin-top:22px"><button class="btn ghost small" id="reset">🔄 New game</button><button class="btn teal" id="save">💾 Save my card</button></div>
   </div>`;
   const banner = () => { const k = LINES.filter(l => l.every(i => on[i])).length, f = on.filter(Boolean).length; $('#bb').textContent = f === 9 ? '🏆 FULL CARD! 🏆' : k ? `BINGO! ×${k} 🎉` : `${f} of 9 found`; };
@@ -650,6 +771,7 @@ routes.bingo = async n => {
     await DB.kset('bingo-' + n, on);
     const k = LINES.filter(l => l.every(j => on[j])).length;
     if (k > had) confetti(['🎯', '🎉', d.bingo[i][0], '⭐']);
+    if (on[i]) { c.classList.remove('wiggle'); void c.offsetWidth; c.classList.add('wiggle'); }
     if (on.every(Boolean)) confetti(['🏆', '🎉', '⭐', '🥳']);
     had = k; banner();
   });
@@ -667,10 +789,13 @@ async function renderBingoCard(n, on) {
   ctx.fillStyle = '#fffdf7'; ctx.fillRect(0, 0, S, S + 140);
   ctx.fillStyle = d.c; ctx.font = `700 70px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText('CAR BINGO ' + d.emoji, S / 2, 92);
   const g = 30, cw = (S - g * 4) / 3;
+  const pics = await Promise.all(d.bingo.map(b => loadImg(ICON(b[1])).catch(() => null)));
   d.bingo.forEach(([e, en, zh], i) => {
     const x = g + (i % 3) * (cw + g), y = 140 + Math.floor(i / 3) * (cw + g);
     ctx.fillStyle = '#f4ead6'; roundRect(ctx, x, y, cw, cw, 34); ctx.fill();
-    ctx.font = `${cw * .42}px serif`; ctx.textBaseline = 'middle'; ctx.fillText(e, x + cw / 2, y + cw * .4);
+    ctx.textBaseline = 'middle';
+    if (pics[i]) ctx.drawImage(pics[i], x + cw * .26, y + cw * .1, cw * .48, cw * .48);
+    else { ctx.font = `${cw * .42}px serif`; ctx.fillText(e, x + cw / 2, y + cw * .4); }
     ctx.fillStyle = '#2b2340'; ctx.font = `600 40px ${FONT_D}`; ctx.fillText(en, x + cw / 2, y + cw * .74);
     ctx.font = `400 32px ${FONT_B}`; ctx.fillStyle = '#5a5070'; ctx.fillText(zh, x + cw / 2, y + cw * .87);
     if (on[i]) { ctx.save(); ctx.translate(x + cw / 2, y + cw / 2); ctx.rotate(-.32); ctx.strokeStyle = d.c; ctx.lineWidth = 14; ctx.globalAlpha = .85; ctx.beginPath(); ctx.arc(0, 0, cw * .42, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = d.c; ctx.font = `700 52px ${FONT_D}`; ctx.fillText('FOUND!', 0, 0); ctx.restore(); }
@@ -681,7 +806,7 @@ async function renderBingoCard(n, on) {
 
 /* =========================================================== MEMORY GAME */
 routes.match = async () => {
-  const pool = [...new Set(DAYS.flatMap(d => d.bingo.map(b => b[0])))];
+  const pool = [...new Set(DAYS.flatMap(d => d.bingo.map(b => b[1])))];
   const pick = shuffle(pool).slice(0, 8);
   const cards = shuffle([...pick, ...pick]).map((e, i) => ({ e, i, up:false, done:false }));
   let open = [], moves = 0, lock = false;
@@ -689,7 +814,7 @@ routes.match = async () => {
   app.innerHTML = `<div class="screen">
     ${bar('Memory Game', 'Find all the matching pairs', '#/')}
     <div class="mem-stats"><span class="chip" id="mv">🔁 Moves: 0</span><span class="chip">🏅 Best: ${best || '—'}</span></div>
-    <div class="mem">${cards.map(c => `<button class="card" data-i="${c.i}"><span class="in"><span class="b">🇹🇼</span><span class="f">${c.e}</span></span></button>`).join('')}</div>
+    <div class="mem">${cards.map(c => `<button class="card" data-i="${c.i}"><span class="in"><span class="b">🇹🇼</span><span class="f"><img src="${ICON(c.e)}" alt="${esc(c.e)}"></span></span></button>`).join('')}</div>
   </div>`;
   $('.back').onclick = e => { e.stopPropagation(); history.length > 1 ? history.back() : go('#/'); };
   $$('.card').forEach(el => el.onclick = async () => {
@@ -701,7 +826,7 @@ routes.match = async () => {
     if (a.e === b.e) {
       a.done = b.done = true; ea.classList.add('done'); eb.classList.add('done');
       if (cards.every(x => x.done)) {
-        confetti(['🃏', '🎉', '⭐', a.e]);
+        confetti(['🃏', '🎉', '⭐', '🏅']);
         if (!best || moves < best) { await DB.kset('match-best', moves); toast(`New record: ${moves} moves! 🏅`, 3000); } else toast(`You did it in ${moves} moves! 🎉`, 3000);
       }
     } else { lock = true; await sleep(800); a.up = b.up = false; ea.classList.remove('up'); eb.classList.remove('up'); lock = false; }
@@ -1087,6 +1212,7 @@ const SCREEN_LINES = {
   match: () => "Find the two cards that match. I'll cheer for you!",
   journal: () => 'How was your day? Pick a face, then tell me the best thing!',
   book: () => 'This is your memory book. Look at all the fun we had!',
+  map: () => MapView.nowLine() + ' Tap a place and I will hop there!',
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const noEmoji = s => s.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍]/gu, '').replace(/\s+/g, ' ').trim();
@@ -1120,12 +1246,14 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => Voice.p
 const Buddy = {
   open: false, mute: false, talk: [], last: '', screen: '', day: 0, rec: null, busy: false,
   mount() {
+    ['wave', 'cheer', 'think', 'sleepy', 'blink', 'mouth'].forEach(p => loadImg(BAO(p)).catch(() => {}));   // no blank flash when Bao changes pose
     const b = document.createElement('button'); b.id = 'buddy'; b.setAttribute('aria-label', 'Talk to Bao');
-    b.innerHTML = `<img src="${BAO('wave')}" alt=""><span class="dot"></span>`; b.onclick = () => this.show();
+    b.innerHTML = `${baoFig('wave')}<span class="dot"></span>`; b.onclick = () => this.show();
+    const nudge = document.createElement('button'); nudge.id = 'bao-nudge'; nudge.hidden = true; nudge.onclick = () => this.show(this.nudged);
     const s = document.createElement('div'); s.id = 'bao-sheet'; s.hidden = true; s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Bao');
     s.innerHTML = `<div class="bao-card">
       <button class="bao-close" aria-label="Close">✕</button>
-      <div class="bao-stage"><img id="bao-face" src="${BAO('wave')}" alt="Bao"></div>
+      <div class="bao-stage">${baoFig('wave').replace('class="bao-fig ', 'id="bao-face" class="bao-fig ')}</div>
       <div class="bao-log" id="bao-log" aria-live="polite"></div>
       <form class="bao-type" id="bao-type" hidden><input id="bao-input" autocomplete="off" enterkeyhint="send" placeholder="Type, or tap 🎤 on the keyboard"><button class="btn small teal">Send</button></form>
       <div class="bao-btns">
@@ -1134,7 +1262,7 @@ const Buddy = {
         <button class="btn" id="b-word">🀄 Chinese word</button>
         <button class="btn ghost" id="b-again" aria-label="Say it again">🔊</button>
       </div></div>`;
-    document.body.append(b, s);
+    document.body.append(b, nudge, s);
     s.querySelector('.bao-close').onclick = () => this.hide();
     s.addEventListener('click', e => { if (e.target === s) this.hide(); });
     $('#b-fact').onclick = () => this.fact();
@@ -1149,21 +1277,44 @@ const Buddy = {
     const b = $('#buddy'); if (b) b.hidden = name === 'parent';
     if (this.open) this.hide();
   },
-  async show() {
-    this.open = true; $('#bao-sheet').hidden = false; document.body.classList.add('bao-open');
+  async show(first) {
+    const s = $('#bao-sheet'); clearTimeout(this._ht); s.classList.remove('closing'); this.unnudge();
+    this.open = true; s.hidden = false; document.body.classList.add('bao-open');
     const on = await this.chatReady();
     $('#b-talk').hidden = !on;
-    this.talk = []; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true;
-    const line = (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
+    this.talk = []; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
+    const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
     this.bubble('bao', line + (on ? ' Tap the big button and talk to me!' : ''));
     this.speak(line);   // first speech inside a tap also unlocks the iPad's voice for later replies
   },
-  hide() { this.open = false; Voice.stop(); if (this.rec) try { this.rec.abort(); } catch (_) {} $('#bao-sheet').hidden = true; document.body.classList.remove('bao-open'); },
-  pose(p) { const f = $('#bao-face'); if (f) f.src = BAO(p); },
-  speak(text) {
-    this.last = text; const f = $('#bao-face'); f && f.classList.add('talking'); this.pose('cheer');
-    Voice.say(text, () => { f && f.classList.remove('talking'); this.pose('wave'); });
+  // The sheet slides away a little faster than it came in, then hides.
+  hide() {
+    this.open = false; Voice.stop(); if (this.rec) try { this.rec.abort(); } catch (_) {}
+    const s = $('#bao-sheet'); if (s.hidden) return;
+    s.classList.add('closing'); clearTimeout(this._ht);
+    this._ht = setTimeout(() => { s.hidden = true; s.classList.remove('closing'); document.body.classList.remove('bao-open'); }, 200);
   },
+  pose(p) { const f = $('#bao-face'); if (f) { f.dataset.pose = p; f.querySelector('.pose').src = BAO(p); } },
+  // Bao's mouth moves while the iPad speaks. A newer line cancels the older one, so only the newest may stop the mouth.
+  speak(text, fig = $('#bao-face')) {
+    this.last = text; const tok = this._tok = (this._tok || 0) + 1;
+    if (fig && fig.id === 'bao-face' && fig.dataset.pose === 'sleepy') this.pose('wave');
+    fig && fig.classList.add('talking');
+    const stop = () => { if (tok === this._tok) $$('.bao-fig.talking').forEach(f => f.classList.remove('talking')); };
+    clearTimeout(this._st); this._st = setTimeout(stop, 1500 + text.length * 90);   // in case the iPad never says it's finished
+    Voice.say(text, stop);
+  },
+  // Bao pops up by the button to say something without opening the sheet (e.g. on reaching a new place).
+  nudge(text) {
+    if (this.open) { this.bubble('bao', text); return this.speak(text); }
+    if (MapView.on) { MapView.place(true); $('#mapcard').innerHTML = `<p>${esc(text)}</p>`; return MapView.say(text); }   // on the map, Bao himself says it
+    const n = $('#bao-nudge'), b = $('#buddy'); if (!n || !b || b.hidden) return;
+    this.nudged = text; n.textContent = text; n.hidden = false; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
+    b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
+    this.speak(text, b.querySelector('.bao-fig'));
+    clearTimeout(this._nt); this._nt = setTimeout(() => this.unnudge(), 14000);
+  },
+  unnudge() { const n = $('#bao-nudge'); if (!n || n.hidden) return; n.classList.remove('show'); setTimeout(() => { if (!n.classList.contains('show')) n.hidden = true; }, 250); },
   bubble(who, text) {
     const log = $('#bao-log'); const p = document.createElement('p'); p.className = who; p.textContent = text;
     log.appendChild(p); log.scrollTop = log.scrollHeight; return p;
@@ -1197,9 +1348,9 @@ const Buddy = {
   async ask(text, shown) {
     if (this.busy) return; this.busy = true;
     if (!shown) this.bubble('me', text);
-    const key = 'bao-count-' + new Date().toISOString().slice(0, 10);
+    const key = 'bao-count-' + taipeiDate();
     const used = (await DB.kget(key)) || 0, limit = (await DB.kget('bao-limit')) || 40;
-    if (used >= limit) { this.busy = false; const t = "I'm sleepy from all our chatting! Let's draw something, and talk again tomorrow."; this.pose('sleepy'); this.bubble('bao', t); return Voice.say(t); }
+    if (used >= limit) { this.busy = false; const t = "I'm sleepy from all our chatting! Let's draw something, and talk again tomorrow."; this.bubble('bao', t); this.speak(t); return this.pose('sleepy'); }
     this.talk.push({ role:'user', text });
     const wait = this.bubble('bao thinking', '…'); this.pose('think');
     let answer;
@@ -1225,13 +1376,192 @@ const Buddy = {
   async context() {
     const today = taipeiToday(), items = today ? await DB.byDay(today) : [];
     const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Taipei', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date());
-    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home',
+    const w = Where.now();   // only a place name from the trip plan leaves the iPad, never coordinates
+    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how },
       made:{ drawings:items.filter(i => i.type === 'drawing').length, stamps:items.filter(i => i.type === 'stamp').length,
         bingo:today ? ((await DB.kget('bingo-' + today)) || []).filter(Boolean).length : 0, journal:items.some(i => i.type === 'journal') },
       days:DAYS.map(d => ({ date:d.date, title:d.title, places:d.places })) };
   },
 };
 
+/* =========================================================== BAO'S MAP + WHERE ARE WE NOW? */
+// Trip stops on Bao's map: town-level public landmarks, never where the family sleeps. `line` is what Bao says about each one.
+const STOPS = {
+  sg:       { name:'Changi Airport', zh:'樟宜機場', lat:1.357, lng:103.988, r:45, line:"This is Changi Airport in Singapore! It has a giant indoor waterfall and a butterfly garden." },
+  tpe:      { name:'Taoyuan Airport', zh:'桃園機場', lat:25.077, lng:121.232, r:10, line:"Taoyuan Airport! This is where our plane lands in Taiwan. Hello in Chinese is 你好 (nee-how)." },
+  dahu:     { name:'Dahu', zh:'大湖', lat:24.42, lng:120.87, r:12, line:"Dahu is the strawberry town! Can you find the biggest, reddest strawberry?" },
+  puli:     { name:'Puli', zh:'埔里', lat:23.97, lng:120.96, r:9, line:"Puli has a museum full of butterflies and beetles. Which bug do you like best?" },
+  cingjing: { name:'Cingjing', zh:'清境', lat:24.06, lng:121.16, r:10, line:"Cingjing is high up in the mountains. It's chilly up here, and there are fluffy sheep!" },
+  yingge:   { name:'Yingge', zh:'鶯歌', lat:24.94, lng:121.36, r:7, line:"Yingge is the pottery town. Can you spot a teapot or a big vase?" },
+  yilan:    { name:'Yilan', zh:'宜蘭', lat:24.72, lng:121.75, r:22, line:"Yilan has baby ducks, capybaras and goats. Quack quack!" },
+  taipei:   { name:'Taipei', zh:'台北', lat:25.05, lng:121.53, r:12, line:"Taipei is the big city! Can you see Taipei 101, the super tall tower?" },
+};
+const DAY_STOPS = { 1:['sg', 'tpe'], 2:['dahu', 'puli', 'cingjing'], 3:['cingjing'], 4:['yingge', 'yilan'], 5:['yilan'], 6:['taipei'], 7:['tpe', 'sg'] };
+// A rough plan for each day (Taipei time, minutes after midnight): where we probably are until then.
+// The iPad's own location wins when a grown-up has turned it on and it has a recent fix.
+const PLAN = { 1:[[930, 'sg'], [1200, 'sky'], [1440, 'tpe']], 2:[[570, 'tpe'], [660, 'road'], [840, 'dahu'], [900, 'road'], [990, 'puli'], [1050, 'road'], [1440, 'cingjing']],
+  3:[[1440, 'cingjing']], 4:[[600, 'cingjing'], [750, 'road'], [840, 'yingge'], [960, 'road'], [1440, 'yilan']], 5:[[1440, 'yilan']],
+  6:[[600, 'yilan'], [660, 'road'], [1440, 'taipei']], 7:[[420, 'taipei'], [480, 'road'], [600, 'tpe'], [870, 'sky'], [1440, 'sg']] };
+const MOVING = { road:"We're on the road! Let's play car bingo. What can you see out of the window?", sky:"We're flying high in the sky! Look down at the fluffy clouds." };
+
+const Where = {
+  fix: null, watching: null, last: null,
+  km(a, b, c, d) { const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); },
+  near(lat, lng) { let best = null, score = 1; for (const [id, s] of Object.entries(STOPS)) { const k = this.km(lat, lng, s.lat, s.lng) / s.r; if (k <= score) { best = id; score = k; } } return best; },
+  minutes() { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Taipei', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date()).split(':').map(Number); return h * 60 + m; },
+  planned() { const n = taipeiToday(); if (!n) return 'sg'; const m = this.minutes(); return PLAN[n].find(([until]) => m < until)[1]; },
+  inTaiwan(p) { return p.lat > 21.8 && p.lat < 25.4 && p.lng > 119.9 && p.lng < 122.1; },
+  // { id: a stop, 'road' or 'sky'; how: 'gps' (this iPad's location) or 'plan' }
+  now() {
+    if (this.fix && Date.now() - this.fix.t < 15 * 60e3) {
+      const id = this.near(this.fix.lat, this.fix.lng);
+      if (id) return { id, how:'gps' };
+      if (this.inTaiwan(this.fix)) return { id:'road', how:'gps' };
+    }
+    return { id:this.planned(), how:'plan' };
+  },
+  label(w) { return w.id === 'road' ? 'on the road' : w.id === 'sky' ? 'flying in the plane' : STOPS[w.id].name; },
+  async start() {
+    if (this.watching != null || !navigator.geolocation || !(await DB.kget('where-on'))) return;
+    this.watching = navigator.geolocation.watchPosition(p => this.got(p), () => {}, { enableHighAccuracy:false, maximumAge:120000, timeout:60000 });
+  },
+  stop() { if (this.watching != null) navigator.geolocation.clearWatch(this.watching); this.watching = null; },
+  got(p) { this.fix = { lat:p.coords.latitude, lng:p.coords.longitude, t:Date.now() }; this.react(); if (MapView.on) MapView.place(false); },   // kept in memory only
+  // Bao cheers on reaching a new place (once per place per day) and suggests bingo when the car sets off (at most every 2 hours).
+  async react() {
+    const w = this.now(); if (w.how !== 'gps' || this.last === w.id) return; this.last = w.id;
+    if (w.id === 'road') { if (Date.now() - ((await DB.kget('road-said')) || 0) < 2 * 3600e3) return; await DB.kset('road-said', Date.now()); return Buddy.nudge(MOVING.road); }
+    if (!taipeiToday()) return;
+    const key = 'seen-' + taipeiDate() + '-' + w.id; if (await DB.kget(key)) return; await DB.kset(key, 1);
+    Buddy.nudge("We're here! " + STOPS[w.id].line);
+  },
+};
+
+const MapView = {
+  on: false, svg: null,
+  load() { return this.svg || (this.svg = fetch('art/taiwan-map.svg').then(r => { if (!r.ok) throw Error(r.status); return r.text(); }).catch(e => { this.svg = null; throw e; })); },
+  // "Now / next" in one short line, for the home screen card.
+  nowNext() {
+    const n = taipeiToday(), w = Where.now();
+    if (!n) { const s = sleepsTo(DAYS[0].date); return s > 0 ? (s === 1 ? 'Tomorrow we fly to Taiwan! ✈️' : `${s} sleeps until Taiwan! ✈️`) : 'Look back at our whole trip 🗺️'; }
+    const next = dayOf(n + 1);
+    return `Now: ${Where.label(w)}` + (next ? ` · Tomorrow: ${next.emoji}` : ' · Then home 🏠');
+  },
+  // What Bao says on the map: where we are, and what's coming to look forward to.
+  nowLine() {
+    const n = taipeiToday(), w = Where.now();
+    if (!n) { const s = sleepsTo(DAYS[0].date); return s > 0 ? `${s === 1 ? 'Tomorrow' : `In ${s} sleeps`} we fly to Taiwan! ${TEASE[1]}` : 'Our Taiwan trip is all done. What a big adventure!'; }
+    const here = w.id === 'road' || w.id === 'sky' ? MOVING[w.id] : `${w.how === 'gps' ? "We're in" : 'Today we are in'} ${STOPS[w.id].name}!`;
+    const next = dayOf(n + 1);
+    return `It's Day ${n}. ${here}` + (next ? ` Tomorrow: ${TEASE[next.n]}` : ' Tonight we sleep in our own beds!');
+  },
+  xy(id) {
+    if (id === 'sky') return [410, 205];
+    if (id === 'road') {
+      const f = Where.fix, map = $('.tw-map');
+      if (f && Date.now() - f.t < 15 * 60e3 && map && Where.inTaiwan(f)) { const [l0, la, k, c] = map.dataset.proj.split(',').map(Number); return [(f.lng - l0) * k * c, (la - f.lat) * k]; }
+      const n = taipeiToday(), plan = PLAN[n] || [], m = Where.minutes(), i = plan.findIndex(([u]) => m < u);
+      const prev = plan.slice(0, i).reverse().find(p => STOPS[p[1]]), nxt = plan.slice(i).find(p => STOPS[p[1]]);
+      const a = this.xy(prev ? prev[1] : 'sg'), b = this.xy(nxt ? nxt[1] : 'tpe'); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    }
+    const g = $(`.tw-map .stop[data-id="${id}"]`); return g ? [+g.dataset.x, +g.dataset.y] : [500, 350];
+  },
+  move(id, hop = true) {
+    const g = $('#mapbao'); if (!g) return; const [x, y] = this.xy(id);
+    g.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    if (hop) { const h = g.firstElementChild; h.classList.remove('hop'); void h.getBoundingClientRect(); h.classList.add('hop'); }
+  },
+  place(hop) {
+    const w = Where.now(); this.move(w.id, hop);
+    const dot = $('#medot'), f = Where.fix, map = $('.tw-map');
+    if (dot && map && f && Date.now() - f.t < 15 * 60e3 && Where.inTaiwan(f)) { const [l0, la, k, c] = map.dataset.proj.split(',').map(Number); dot.setAttribute('cx', (f.lng - l0) * k * c); dot.setAttribute('cy', (la - f.lat) * k); dot.removeAttribute('display'); }
+  },
+  card(id) {
+    const s = STOPS[id], days = DAYS.filter(d => DAY_STOPS[d.n].includes(id));
+    $('#mapcard').innerHTML = `<h3>${esc(s.name)} <span>${s.zh}</span></h3><p>${esc(s.line)}</p>
+      <div class="row">${days.map(d => `<button class="btn small" style="background:${d.c}" data-go="#/day/${d.n}">${dayPic(d, 'bpic')} Day ${d.n}</button>`).join('')}</div>`;
+  },
+  say(text) { const f = $('#mapbao .bao-fig'); Buddy.speak(text, f); },
+  async visit(id) {
+    if (this.busy) return; this.move(id); this.card(id); this.mark(); this.say(STOPS[id].line);
+  },
+  // Tapping a day on the trip road: Bao hops through that day's places in order.
+  async tour(n) {
+    if (this.busy) return; this.busy = true; const d = dayOf(n);
+    $$('.rd').forEach(b => b.classList.toggle('sel', +b.dataset.day === n));
+    const s = sleepsTo(d.date);
+    this.say(`${s > 0 ? (s === 1 ? 'Tomorrow' : `In ${s} sleeps`) : s === 0 ? 'Today' : `On Day ${n}`}: ${s >= 0 ? TEASE[n] : d.say}`);
+    for (const id of DAY_STOPS[n]) { if (!this.on) break; this.move(id); this.card(id); await sleep(950); }
+    this.busy = false;
+  },
+  // Days already done look finished, today's road marches, days to come wait faintly.
+  mark() {
+    const n = taipeiToday(), before = !n && sleepsTo(DAYS[0].date) > 0;
+    $$('.tw-map .m-leg').forEach(p => { const d = +p.dataset.day, state = before ? 'future' : !n ? 'past' : d < n ? 'past' : d === n ? 'now' : 'future'; p.setAttribute('class', 'm-leg ' + state); });
+  },
+  async road() {
+    const n = taipeiToday(), badges = {}; for (const d of DAYS) badges[d.n] = await DB.kget('badge-' + d.n);
+    return `<div class="now-box">${baoFig('wave', 'nb-bao')}<p>${esc(this.nowLine())}</p></div>
+      <div class="road">${DAYS.map(d => {
+        const s = sleepsTo(d.date), st = s < 0 ? 'done' : s === 0 ? 'now' : 'next';
+        const when = s < 0 ? (badges[d.n] ? '⭐ Done, badge earned!' : '✓ Done') : s === 0 ? '📍 TODAY · we are here!' : s === 1 ? 'Tomorrow! 1 more sleep' : `In ${s} sleeps`;
+        return `<button class="rd ${st}" style="--c:${d.c}" data-day="${d.n}"><span class="rd-dot">${dayPic(d)}</span><span class="rd-t"><b>Day ${d.n} · ${esc(d.title)}</b><small>${when}</small>${st !== 'done' ? `<i>${esc(TEASE[d.n])}</i>` : ''}</span></button>`;
+      }).join('')}</div>`;
+  },
+};
+
+routes.map = async n => {
+  app.innerHTML = `<div class="screen map-screen">${bar("Bao's Map", 'Where are we? Tap a place or a day')}
+    <div class="map-wrap"><div class="map-col"><div class="map-box" id="mapbox"><p class="map-wait">Unfolding the map…</p></div><div class="map-card" id="mapcard"></div></div>
+    <aside class="road-col" id="roadcol">${await MapView.road()}</aside></div></div>`;
+  try { $('#mapbox').innerHTML = await MapView.load(); }
+  catch (_) { $('#mapbox').innerHTML = '<p class="map-wait">The map needs one visit with internet first.</p>'; return; }
+  MapView.mark(); MapView.place(false);
+  const w = Where.now(); if (STOPS[w.id]) MapView.card(w.id); else $('#mapcard').innerHTML = `<p>${esc(MOVING[w.id])}</p>`;
+  $('.tw-map').addEventListener('click', e => { const s = e.target.closest('.stop'); if (s) MapView.visit(s.dataset.id); });
+  $$('.rd').forEach(b => b.onclick = () => MapView.tour(+b.dataset.day));
+  $('#roadcol .now-box').onclick = () => MapView.say(MapView.nowLine());
+  const sel = $('.rd.now') || $('.rd.next'); if (sel) sel.scrollIntoView({ block:'nearest' });
+  if (n && dayOf(n)) { await sleep(400); MapView.tour(n); }
+};
+
+/* Rewards: every day badge unlocks a prize. Stickers join every sticker page; pens join the drawing pad. */
+const PRIZES = [
+  { at:1, id:'party',   name:'Party sticker pack',   icons:['balloon', 'present', 'ice-cream'] },
+  { at:2, id:'cuddly',  name:'Cuddly sticker pack',  icons:['teddy', 'heart', 'star'] },
+  { at:3, id:'rainbow', name:'Rainbow pen',          pen:'rainbow', icon:'rainbow' },
+  { at:4, id:'night',   name:'Night market pack',    icons:['moon', 'lantern', 'ferris-wheel'] },
+  { at:5, id:'sparkle', name:'Sparkle pen',          pen:'sparkle', icon:'star' },
+  { at:6, id:'sky',     name:'Sky friends pack',     icons:['sunrise', 'cloud', 'plane'] },
+  { at:7, id:'trophy',  name:'Super Explorer trophy', icon:'passport' },
+];
+const Rewards = {
+  async badges() { let k = 0; for (const d of DAYS) if (await DB.kget('badge-' + d.n)) k++; return k; },
+  async unlocked() { const k = await this.badges(); return PRIZES.filter(p => p.at <= k); },
+  async stickers() { return (await this.unlocked()).flatMap(p => p.icons || []); },
+  async pens() { return (await this.unlocked()).filter(p => p.pen).map(p => p.pen); },
+};
+routes.rewards = async () => {
+  const k = await Rewards.badges(), promise = (await DB.kget('promises')) || {};
+  const got = await Promise.all(DAYS.map(d => DB.kget('badge-' + d.n)));
+  const next = PRIZES.find(p => p.at > k);
+  app.innerHTML = `<div class="screen">
+    ${bar('My Treasure Chest', 'Finish Bao’s mission each day to earn a badge', '#/')}
+    <div class="chest">
+      <div class="chest-top">${baoFig(k ? 'cheer' : 'wave', 'chest-bao', 'Bao')}
+        <div><h2>${k ? `You have ${k} badge${k === 1 ? '' : 's'}!` : 'Your first badge is waiting!'}</h2>
+        <p>${next ? `${next.at - k} more badge${next.at - k === 1 ? '' : 's'} to unlock the <b>${next.name}</b>.` : 'You unlocked every prize. Super Explorer!'}</p></div></div>
+      <div class="badges">${DAYS.map(d => `<button class="bdg" data-go="#/day/${d.n}" style="--c:${d.c}" aria-label="Day ${d.n}">
+        <span class="medal ${got[d.n - 1] ? 'on' : ''}">${got[d.n - 1] ? `<img src="${ICON('star')}" alt="">` : `<span>${d.n}</span>`}</span><b>DAY ${d.n}</b></button>`).join('')}</div>
+      <h3 class="chest-h">Prizes</h3>
+      <div class="prizes">${PRIZES.map(p => {
+        const open = p.at <= k, pics = p.icons || [p.icon];
+        return `<div class="prize ${open ? 'open' : ''}"><div class="pics">${pics.map(i => `<img src="${ICON(i)}" alt="">`).join('')}</div>
+          <b>${p.name}</b><small>${open ? (p.pen ? 'In your drawing pad!' : p.icons ? 'On every sticker page!' : 'You did it!') : `${p.at} badge${p.at === 1 ? '' : 's'}`}</small>${open ? '' : '<span class="lock">🔒</span>'}</div>`; }).join('')}</div>
+      ${promise.p3 || promise.p7 ? `<h3 class="chest-h">Special prizes from Mummy and Daddy</h3><div class="promises">
+        ${[[3, promise.p3], [7, promise.p7]].filter(x => x[1]).map(([n, t]) => `<div class="promise ${k >= n ? 'open' : ''}"><span>${k >= n ? '🎁' : '🔒'}</span><div><b>${esc(t)}</b><small>${k >= n ? 'Unlocked! Show a grown-up!' : `at ${n} badges`}</small></div></div>`).join('')}</div>` : ''}
+    </div></div>`;
+};
 /* Bao's daily mission: four things to do each day. Finishing them all earns the day's Bao badge. */
 async function missionFor(n) {
   const items = await DB.byDay(n);
@@ -1247,7 +1577,8 @@ async function missionHTML(n) {
   const m = await missionFor(n), done = m.filter(x => x[2]).length, all = done === m.length;
   if (all && !(await DB.kget('badge-' + n))) {
     await DB.kset('badge-' + n, Date.now());
-    setTimeout(() => { confetti(['⭐', '🐻', '🎉', dayOf(n).emoji]); toast(`You earned your Day ${n} Bao badge! ⭐`, 3500); Voice.say(`Wow! You earned your Day ${n} badge! I'm so proud of you!`); }, 400);
+    const k = await Rewards.badges(), prize = PRIZES.find(p => p.at === k);
+    setTimeout(() => { confetti(['⭐', '🐻', '🎉', dayOf(n).emoji]); toast(`You earned your Day ${n} Bao badge! ⭐${prize ? ` You unlocked the ${prize.name}!` : ''}`, 4500); Voice.say(`Wow! You earned your Day ${n} badge!${prize ? ` And you unlocked the ${prize.name}!` : ''} I'm so proud of you!`); }, 400);
   }
   return `<div class="mission ${all ? 'done' : ''}"><div class="m-head"><img src="${BAO(all ? 'cheer' : 'think')}" alt=""><div><b>Bao's mission</b><span>${all ? `Day ${n} badge earned! ⭐` : `${done} of ${m.length} done. Finish all 4 for a badge!`}</span></div>${all ? '<div class="badge">⭐<small>DAY ' + n + '</small></div>' : ''}</div>
     <div class="m-list">${m.map(([e, t, ok, go]) => `<button class="m-item ${ok ? 'ok' : ''}" data-go="${go}"><span class="m-e">${e}</span><span>${t}</span><span class="m-c">${ok ? '✓' : ''}</span></button>`).join('')}</div></div>`;
@@ -1262,7 +1593,8 @@ routes.parent = async () => {
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
   const baoRoom = await DB.kget('bao-room'), baoOn = !!(await DB.kget('bao-on')), baoMute = !!(await DB.kget('bao-mute'));
   const baoLimit = (await DB.kget('bao-limit')) || 40, baoLog = (await DB.kget('bao-log')) || [];
-  const baoToday = (await DB.kget('bao-count-' + new Date().toISOString().slice(0, 10))) || 0;
+  const baoToday = (await DB.kget('bao-count-' + taipeiDate())) || 0;
+  const whereOn = !!(await DB.kget('where-on')), w = Where.now();
   app.innerHTML = `<div class="screen">
     ${bar('Grown-ups', 'Settings and backup')}
     <div class="form">
@@ -1270,15 +1602,29 @@ routes.parent = async () => {
       <div class="row"><button class="btn small teal" id="savename">Save name</button></div>
     </div>
     <div class="form" style="margin-top:20px">
+      <label>🏆 Real-life prizes (optional)</label>
+      <p>Shown in her Treasure Chest, unlocked by Bao badges (one badge per day when she finishes Bao's mission).</p>
+      <label for="p3">At 3 badges</label><input type="text" id="p3" maxlength="60" placeholder="e.g. Pick the bubble tea flavour" value="${esc(((await DB.kget('promises')) || {}).p3 || '')}">
+      <label for="p7">At 7 badges</label><input type="text" id="p7" maxlength="60" placeholder="e.g. Choose a toy at Yingge" value="${esc(((await DB.kget('promises')) || {}).p7 || '')}">
+      <div class="row"><button class="btn small teal" id="savepromise">Save prizes</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
       <label>🐻 Talk to Bao (AI chat)</label>
       <p>Status: <b class="status">${baoRoom ? (baoOn ? 'On' : 'Connected, switched off') : 'Not connected'}</b>${baoRoom ? ` · trip ${esc(baoRoom.id.slice(0, 8))}…` : ''} · ${baoToday} talk(s) today.</p>
-      <p>Bao answers with Claude through the family's Orbit server, using the same key as Orbit's chat. The key never comes to this iPad. Each question and the trip outline go to Claude to get an answer; nothing is kept there. Needs internet. Fun facts, Chinese words and Bao's voice work offline.</p>
+      <p>Bao answers with ChatGPT (OpenAI) through the family's Orbit server, using the same key as Orbit's chat. The key never comes to this iPad. Each question, the child's first name, the trip outline and the name of the place you're at go to the AI to get an answer. Needs internet. Fun facts, Chinese words, the map and Bao's voice work offline.</p>
       <label for="baolink">Paste the family Orbit trip link (once)</label><input type="text" id="baolink" placeholder="${baoRoom ? 'Connected. Paste again only to change it.' : 'https://…#room=…&key=…'}" autocomplete="off">
       <label for="baolim">Talks per day on this iPad</label><input type="number" id="baolim" min="5" max="60" value="${baoLimit}">
       <div class="row checks"><label><input type="checkbox" id="baoon" ${baoOn ? 'checked' : ''}> Bao can chat</label><label><input type="checkbox" id="baomute" ${baoMute ? 'checked' : ''}> Bao stays quiet (no voice)</label></div>
       <div class="row"><button class="btn small teal" id="baosave">Save</button><button class="btn small ghost" id="baoforget">Disconnect</button></div>
       <details class="bao-read"><summary>Read Bao's chats (${baoLog.length})</summary>${baoLog.length ? baoLog.slice(-60).reverse().map(l => `<p><small>${new Date(l.t).toLocaleString('en-GB', { timeZone:'Asia/Taipei', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small><br><b>${esc(name)}:</b> ${esc(l.me)}<br><b>Bao:</b> ${esc(l.bao)}</p>`).join('') : '<p>No chats yet.</p>'}
         ${baoLog.length ? '<button class="btn small ghost" id="baoclear">Clear chat history</button>' : ''}</details>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>📍 Bao knows where we are</label>
+      <p>Uses this iPad's location to show Bao on the map and to let Bao cheer when you reach a new place. The location stays on this iPad and is never saved; only the place name (like "Cingjing") goes into Bao's chat. A Wi-Fi-only iPad often can't find itself on the road. Then Bao follows the trip plan.</p>
+      <p>Now: <b>${esc(Where.label(w))}</b> (${w.how === 'gps' ? 'from location' : 'from the trip plan'})</p>
+      <div class="row checks"><label><input type="checkbox" id="whereon" ${whereOn ? 'checked' : ''}> Use this iPad's location</label></div>
+      <div class="row"><button class="btn small teal" id="wheresave">Save</button></div>
     </div>
     <div class="form" style="margin-top:20px">
       <label>☁️ OneDrive auto-upload</label>
@@ -1301,6 +1647,7 @@ routes.parent = async () => {
       <p>Tip: add this app to the Home Screen (Share › Add to Home Screen) so it works offline in the car and keeps its storage.</p>
     </div>
   </div>`;
+  $('#savepromise').onclick = async () => { await DB.kset('promises', { p3:$('#p3').value.trim().slice(0, 60), p7:$('#p7').value.trim().slice(0, 60) }); toast('Prizes saved 🏆'); };
   $('#savename').onclick = async () => { await DB.kset('name', $('#nm').value.trim() || KID); toast('Saved'); };
   $('#baosave').onclick = async () => {
     const link = $('#baolink').value.trim();
@@ -1312,6 +1659,14 @@ routes.parent = async () => {
     await DB.kset('bao-limit', Math.min(60, Math.max(5, parseInt($('#baolim').value, 10) || 40)));
     await DB.kset('bao-on', $('#baoon').checked); await DB.kset('bao-mute', $('#baomute').checked); Buddy.mute = $('#baomute').checked;
     toast('Saved'); render();
+  };
+  $('#wheresave').onclick = async () => {
+    const on = $('#whereon').checked; await DB.kset('where-on', on);
+    if (!on) { Where.stop(); Where.fix = null; return toast('Location off. Bao follows the trip plan.'); }
+    if (!navigator.geolocation) return toast('This iPad has no location.');
+    navigator.geolocation.getCurrentPosition(p => { Where.got(p); toast('Location on 📍'); render(); },
+      () => toast('The iPad said no. Allow location for this app in Settings › Privacy › Location Services.', 4500), { enableHighAccuracy:false, timeout:20000 });
+    Where.start();
   };
   $('#baoforget').onclick = async () => { await DB.kdel('bao-room'); await DB.kset('bao-on', false); toast('Bao disconnected'); render(); };
   if ($('#baoclear')) $('#baoclear').onclick = async () => { if (confirm("Clear Bao's chat history on this iPad?")) { await DB.kdel('bao-log'); render(); } };
@@ -1347,5 +1702,7 @@ routes.parent = async () => {
   Buddy.mount();
   render();
   Sync.kick();
+  Where.start();   // only if a grown-up turned location on; only while the app is open
+  document.addEventListener('visibilitychange', () => document.hidden ? Where.stop() : Where.start());
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

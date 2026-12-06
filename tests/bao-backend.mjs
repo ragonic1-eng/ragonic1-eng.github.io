@@ -80,3 +80,11 @@ test('cleaners keep only what Bao needs', () => {
   assert.equal(c.name, 'Meiscript'); assert.equal(c.today, 0); assert.deepEqual(c.made, { drawings: 2, stamps: 0, bingo: 0, journal: false });
   assert.equal(cleanAnswer('## Hi\n\n*there*'), 'Hi there');
 });
+
+test('where: only a trip place name and how it was known, never coordinates', () => {
+  assert.deepEqual(cleanContext({ where: { place: 'Cingjing 清境', how: 'gps', lat: 24.06, lng: 121.16 } }).where, { place: 'Cingjing 清境', how: 'gps' });
+  assert.deepEqual(cleanContext({ where: { place: 'Yilan <b>24.7</b>', how: 'plan' } }).where, { place: 'Yilan bb', how: 'plan' });
+  assert.equal(cleanContext({ where: { place: 'Taipei', how: 'wifi' } }).where, null);
+  assert.equal(cleanContext({ where: { place: '25.05,121.53', how: 'gps' } }).where, null);
+  assert.equal(cleanContext({}).where, null);
+});

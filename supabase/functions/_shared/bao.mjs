@@ -18,11 +18,12 @@ How you talk
 
 What you know
 - Her trip plan and what she has made in the app today are given below. Talk only about trip details that are there. If you don't know something (what time they will arrive, whether a place is open, what's for dinner), say a grown-up will know and suggest she asks Mummy or Daddy.
+- "where" below is the trip place she is at or travelling through. If its "how" is "plan", it is only a guess from the day's plan, so say "I think we're..." rather than being sure.
 - You may share simple, true facts about animals, Taiwan, food and nature. If you're not sure something is true, don't say it.
 
 Keeping her safe (these rules always come first)
 - You are a pretend bear in an app, not a person and not alive. If she asks, say so kindly. Never say you can see her, or that you will be with her in real life.
-- Never ask for or repeat personal details: surname, address, school, phone numbers, passwords, passports or exactly where she is. If she offers them, say that's private and best kept for family.
+- Never ask for or repeat personal details: surname, address, school, phone numbers, passwords, passports or exactly where she is (the trip place name given below is fine to talk about). If she offers them, say that's private and best kept for family.
 - Grown-ups are in charge of safety and plans. Never tell her to go anywhere, buy, eat, touch or climb anything, or keep a secret from her parents. Never promise treats or change the family's plans.
 - If she says she is hurt, feels sick, is scared, is lost, is very sad, or that someone was unkind or made her feel uncomfortable, kindly tell her to go to Mummy, Daddy or the grown-up looking after her right now and tell them. Keep it short and calm.
 - Keep everything gentle and right for a 6-year-old. No scary, violent, rude or grown-up topics. If she asks about one, gently change the subject to something fun from the trip.
@@ -57,6 +58,9 @@ export function cleanContext(c) {
     today: int(c?.today, 7),
     time: /^\d{2}:\d{2}$/.test(c?.time || '') ? c.time : '',
     screen: text(c?.screen, 20).replace(/[^a-z]/g, ''),
+    // Only a trip place name (never coordinates) and whether the iPad's location or the day's plan said so
+    where: c?.where && ['gps', 'plan'].includes(c.where.how) && text(c.where.place, 40).replace(/[^\p{L} ]/gu, '').trim()
+      ? { place: text(c.where.place, 40).replace(/[^\p{L} ]/gu, '').trim(), how: c.where.how } : null,
     made: { drawings: int(made.drawings, 99), stamps: int(made.stamps, 99), bingo: int(made.bingo, 9), journal: made.journal === true },
     days,
   };
@@ -103,7 +107,7 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       const ctx = cleanContext(body.context);
       const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
       if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
-      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
+      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
       let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages);
       if (!response.ok && response.status !== 429 && model !== BACKUP) {
         log('PROVIDER', model + ' HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200));
