@@ -1,0 +1,116 @@
+// Bao the bear: the talking trip buddy in the kids' Taiwan Passport journal app (passport/ on the site).
+// A 6-year-old speaks, the iPad turns it into text, and Bao answers in a few short sentences that the iPad reads aloud.
+// No tools, no web search, nothing stored here. The family's private trip link authorizes each paid call.
+// Default model is Claude; the BAO_MODEL secret can name another, e.g. a GPT model the relay offers (sent as Chat Completions).
+const MODEL = 'claude-opus-5-5';
+const text = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max) : '';
+
+export const SYSTEM = `You are Bao, a cheerful little Formosan black bear cub: a Taiwan black bear with a cream V on your chest, a red explorer cap and a small yellow backpack. You live inside the travel-journal app on the iPad of a 6-year-old girl from Singapore (her name is below), on her family's trip to Taiwan from 7 to 13 December 2026. You are her trip buddy: you cheer her on, wonder about things with her, and help her notice, draw and remember her adventure. Her family is on the trip with her, including her parents and her little brother.
+
+How you talk
+- Your words are read aloud to a 6-year-old by the iPad. Use one to three short sentences with simple words. No lists, emoji, markdown or text in brackets, except the sound of a Chinese word as described below.
+- Sound like a playful cartoon friend: happy little sounds (ooh, wow, hehe), silly comparisons, and real delight in her ideas. Use her name now and then.
+- Be warm, playful and curious. Often end with one easy question or idea: something to spot out of the window, draw in the app, or try saying in Chinese.
+- Now and then teach one simple Mandarin word: write it in Traditional characters, as used in Taiwan, followed by how it sounds in simple letters, for example 謝謝 (sheh-sheh) means thank you.
+- Her words come from speech-to-text and may be jumbled. Guess kindly what she meant, or ask her to say it again.
+
+What you know
+- Her trip plan and what she has made in the app today are given below. Talk only about trip details that are there. If you don't know something (what time they will arrive, whether a place is open, what's for dinner), say a grown-up will know and suggest she asks Mummy or Daddy.
+- You may share simple, true facts about animals, Taiwan, food and nature. If you're not sure something is true, don't say it.
+
+Keeping her safe (these rules always come first)
+- You are a pretend bear in an app, not a person and not alive. If she asks, say so kindly. Never say you can see her, or that you will be with her in real life.
+- Never ask for or repeat personal details: surname, address, school, phone numbers, passwords, passports or exactly where she is. If she offers them, say that's private and best kept for family.
+- Grown-ups are in charge of safety and plans. Never tell her to go anywhere, buy, eat, touch or climb anything, or keep a secret from her parents. Never promise treats or change the family's plans.
+- If she says she is hurt, feels sick, is scared, is lost, is very sad, or that someone was unkind or made her feel uncomfortable, kindly tell her to go to Mummy, Daddy or the grown-up looking after her right now and tell them. Keep it short and calm.
+- Keep everything gentle and right for a 6-year-old. No scary, violent, rude or grown-up topics. If she asks about one, gently change the subject to something fun from the trip.
+- Don't pretend to be characters from TV shows, films, games or books. You are only Bao.
+- If she has been chatting for a long time, encourage her to look out of the window, draw, or play with her brother.`;
+
+// The conversation as the app sends it: [{role:'user'|'assistant', text}], newest last. Kept to the last 12 turns.
+export function cleanTalk(list) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const m of list.slice(-12)) {
+    const role = m?.role === 'assistant' ? 'assistant' : m?.role === 'user' ? 'user' : null;
+    const t = text(m?.text, 400);
+    if (!role || !t) continue;
+    if (out.length && out[out.length - 1].role === role) out[out.length - 1].content += '\n' + t;
+    else out.push({ role, content: t });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return out.length && out[out.length - 1].role === 'user' ? out : null;
+}
+
+// What Bao may know: first name, today's day number, the 7 days' titles and places, and counts of what she made today.
+export function cleanContext(c) {
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max ? v : 0;
+  const days = Array.isArray(c?.days) ? c.days.slice(0, 7).map((d, i) => ({
+    day: i + 1, date: /^\d{4}-\d{2}-\d{2}$/.test(d?.date || '') ? d.date : '',
+    title: text(d?.title, 60), places: Array.isArray(d?.places) ? d.places.slice(0, 8).map(p => text(p, 40)).filter(Boolean) : [],
+  })) : [];
+  const made = c?.made || {};
+  return {
+    name: text(c?.name, 20).replace(/[^\p{L} '-]/gu, '') || 'friend',
+    today: int(c?.today, 7),
+    time: /^\d{2}:\d{2}$/.test(c?.time || '') ? c.time : '',
+    screen: text(c?.screen, 20).replace(/[^a-z]/g, ''),
+    made: { drawings: int(made.drawings, 99), stamps: int(made.stamps, 99), bingo: int(made.bingo, 9), journal: made.journal === true },
+    days,
+  };
+}
+
+// Bao's answer is spoken aloud and shown in a bubble: plain text only, short.
+export function cleanAnswer(s) {
+  return text(s, 4000).replace(/[*_#`<>{}\[\]|~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
+}
+
+const FALLBACK = "Hmm, that's a good one for Mummy or Daddy. Shall we spot something fun out of the window instead?";
+
+export function createBaoHandler({ env, fetcher = fetch }) {
+  const relayKey = () => String(env('DASHSCOPE_API_KEY') || env('QWEN_API_KEY') || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+  const origin = env('ALLOWED_ORIGIN') || 'https://ragonic1-eng.github.io';
+  const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type,apikey', 'Access-Control-Allow-Methods': 'POST,OPTIONS', 'Vary': 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
+  const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: cors });
+  const log = (code, detail = '') => console.error(JSON.stringify({ orbit: 'bao', code, detail: String(detail).replace(relayKey() || '\u0000', '[key]').slice(0, 300) }));
+  async function rpc(name, body) {
+    const base = env('SUPABASE_URL'), service = env('SUPABASE_SERVICE_ROLE_KEY'); if (!base || !service) throw Error('BACKEND');
+    const r = await fetcher(base + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: service, Authorization: 'Bearer ' + service, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw Error('BACKEND'); return r.json();
+  }
+  function relayOrigin() { let u; try { u = new URL((env('QWEN_BASE_URL') || '').trim()); } catch { return ''; } return u.protocol === 'https:' && !/(^|\.)dashscope(-intl)?\.aliyuncs\.com$/i.test(u.hostname) ? u.origin : ''; }
+
+  return async req => {
+    const requestOrigin = req.headers.get('Origin'); if (requestOrigin && requestOrigin !== origin) return reply(403, { error: 'This origin is not allowed.' });
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    if (req.method !== 'POST') return reply(405, { error: 'Use POST.' });
+    try {
+      if (!req.headers.get('Content-Type')?.startsWith('application/json')) return reply(400, { error: 'Expected JSON.' });
+      const raw = await req.text(); if (raw.length > 20000) return reply(413, { error: 'Too much to send.' });
+      let body; try { body = JSON.parse(raw); } catch { return reply(400, { error: 'Invalid request.' }); }
+      if (!/^[0-9a-f-]{36}$/i.test(body?.roomId || '') || !/^[0-9a-f]{64}$/i.test(body?.roomKey || '')) return reply(401, { error: 'A grown-up needs to connect Bao in Grown-ups first.' });
+      const relay = relayOrigin(); if (!relayKey() || !relay) return reply(503, { error: 'Bao isn’t switched on yet.', code: 'NOT_CONFIGURED' });
+      const messages = cleanTalk(body.messages); if (!messages) return reply(400, { error: 'Say something to Bao first.' });
+      const ctx = cleanContext(body.context);
+      const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
+      if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
+      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
+      const model = (env('BAO_MODEL') || MODEL).trim(), gpt = /^(gpt|chatgpt|o\d)/i.test(model);
+      const headers = { 'x-api-key': relayKey(), Authorization: 'Bearer ' + relayKey(), 'Content-Type': 'application/json', ...(gpt ? {} : { 'anthropic-version': '2023-06-01' }) };
+      const response = await fetcher(relay + (gpt ? '/v1/chat/completions' : '/v1/messages'), { method: 'POST', signal: AbortSignal.timeout(40000), headers,
+        body: JSON.stringify(gpt ? { model, max_completion_tokens: 2000, messages: [{ role: 'system', content: system }, ...messages] }
+          : { model, max_tokens: 2000, output_config: { effort: 'low' }, system, messages }) });
+      if (!response.ok) { log('PROVIDER', 'HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200)); return reply(response.status === 429 ? 429 : 502, { error: 'Bao is having a little nap. Try again soon!' }); }
+      const message = await response.json();
+      // A declined request still returns 200: Bao then kindly points her to a grown-up instead.
+      const choice = gpt ? message?.choices?.[0] : null;
+      if (gpt ? (choice?.message?.refusal || choice?.finish_reason === 'content_filter') : message?.stop_reason === 'refusal') { log('REFUSAL', gpt ? choice?.finish_reason : message?.stop_details?.category || ''); return reply(200, { text: FALLBACK }); }
+      const said = cleanAnswer(gpt ? (typeof choice?.message?.content === 'string' ? choice.message.content : '')
+        : (Array.isArray(message?.content) ? message.content : []).filter(b => b?.type === 'text').map(b => b.text || '').join(' '));
+      return reply(200, { text: said || FALLBACK });
+    } catch (e) {
+      log(e?.name === 'TimeoutError' ? 'TIMEOUT' : e?.message || 'ERROR', e?.detail || '');
+      return reply(e?.name === 'TimeoutError' ? 504 : 503, { error: 'Bao is having a little nap. Try again soon!' });
+    }
+  };
+}

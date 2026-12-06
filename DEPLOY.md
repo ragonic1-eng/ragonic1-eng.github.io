@@ -59,3 +59,14 @@ Tests: `node --test tests/research-backend.mjs`, `python3 tests/research-ui.py` 
 - **New shared trips** are limited to 10 an hour and 30 a day, so nobody can flood the database.
 - **Secrets** live only in Supabase Edge Function secrets and GitHub Actions secrets, never in this repository: `GOOGLE_MAPS_API_KEY`, `DASHSCOPE_API_KEY`/`QWEN_API_KEY`, `ORBIT_GITHUB_TOKEN` and `SUPABASE_ACCESS_TOKEN`. Restrict the Google key to the Places API (New). If you add `ORBIT_GITHUB_TOKEN`, make it a fine-grained token for this one repository with only **Contents: read and write**.
 - **This repository and site are public.** Never put home addresses, booking references, passport numbers or phone numbers in any file here.
+
+## Bao, the talking bear in the kids' Taiwan Passport app
+
+The kids' trip-journal app is served at `/passport/` and works offline on an iPad (drawing, photo stamps, bingo, memory book PDF). Bao, its bear buddy, speaks with the iPad's own voices and can chat through the `bao-chat` edge function.
+
+- Merging to `main` deploys it: the **Deploy Orbit place research** workflow applies `supabase/bao.sql` and deploys `bao-chat`. No new secret is needed: Bao uses the same relay key (`DASHSCOPE_API_KEY` + `QWEN_BASE_URL`) as Orbit chat.
+- Bao answers with `claude-opus-5-5` by default. To try another model the relay offers, set the Edge Function secret `BAO_MODEL` (a name starting with `gpt` is sent as Chat Completions).
+- On the iPad: Grown-ups (hold the gear for 2 seconds), type the child's name, paste the family's private trip link once, tick **Bao can chat**. The name and link stay on that iPad; the child's name is never in this public repository.
+- Each request needs the family's trusted trip link. Bao has its own allowance (60 talks per trip and 150 per project each UTC day) plus a per-iPad daily limit, and grown-ups can read every chat on the iPad.
+- Tests: `node --test tests/bao-backend.mjs` (mocked relay and database; they don't prove the live provider's replies).
+
