@@ -1,10 +1,11 @@
-// Taiwan Passport sounds: a cute music-box tune and little tap sounds, all made live with Web Audio
-// (no audio files, nothing to download, works offline). Music and sounds can each be switched off on the home screen.
+// Taiwan Passport sounds. Recorded sounds and two music tracks (audio/*.mp3, made with Higgsfield Seed Audio and
+// Sonilo Music) play when they have loaded; until then, or if they fail, the same sounds and a music-box tune are made
+// live with Web Audio. Music and sounds can each be switched off on the home screen.
 // Note for grown-ups: on an iPhone or iPad the ring/silent switch can mute web sounds.
 const Sound = (() => {
   const st = { music: localStorage.getItem('snd-music') !== 'off', sfx: localStorage.getItem('snd-sfx') !== 'off' };
-  const MUSIC_VOL = .16, DUCK_VOL = .045;
-  let ctx = null, musicBus, sfxBus, noiseBuf, timer = null, nextT = 0, step = 0, loop = 0, ducked = false;
+  const MUSIC_VOL = .16;
+  let ctx = null, musicBus, synthBus, sfxBus, dryBus, noiseBuf, srcNode = null, srcGain = null, curMood = null, timer = null, nextT = 0, step = 0, loop = 0, ducked = false;
 
   function init() {
     if (ctx) return ctx;
@@ -15,7 +16,9 @@ const Sound = (() => {
     const echo = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain();
     echo.delayTime.value = .27; fb.gain.value = .28; wet.gain.value = .22;
     echo.connect(fb); fb.connect(echo); echo.connect(wet); wet.connect(master);
-    musicBus = ctx.createGain(); musicBus.gain.value = 0; musicBus.connect(master); musicBus.connect(echo);
+    musicBus = ctx.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
+    synthBus = ctx.createGain(); synthBus.connect(musicBus); synthBus.connect(echo);   // only the made-live tune gets the echo
+    dryBus = ctx.createGain(); dryBus.gain.value = .85; dryBus.connect(master);          // recorded sounds play dry
     sfxBus = ctx.createGain(); sfxBus.gain.value = .7; sfxBus.connect(master); sfxBus.connect(echo);
     const n = ctx.sampleRate * .25 | 0; noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -57,7 +60,28 @@ const Sound = (() => {
     boop() { const t = ctx.currentTime; tone(sfxBus, t, hz(67), .15, { vol: .2, type: 'triangle' }); tone(sfxBus, t + .13, hz(62), .24, { vol: .18, type: 'triangle' }); },
     squeak() { const t = ctx.currentTime; tone(sfxBus, t, 700, .2, { vol: .24, f2: 1500, glide: .08 }); tone(sfxBus, t + .1, 1500, .12, { vol: .11, f2: 1100, glide: .06 }); },
   };
-  function play(name, ...a) { if (!st.sfx || !init() || ctx.state !== 'running') return; try { SFX[name](...a); } catch (e) { /* never let a sound break a tap */ } }
+  /* ------------------------------------------------ recorded sounds and music (loaded after the first tap) */
+  const FILES = { drop: 'drop', drop2: 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare', boop: 'boop',
+                  giggle: 'giggle', bloop: 'bloop', sunny: 'music-sunny', calm: 'music-calm' };
+  const SAMPLE = { drop: () => Math.random() < .5 ? 'drop' : 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare',
+                   boop: 'boop', squeak: 'giggle', bloop: 'bloop' };
+  const buf = {}, loading = {};
+  function load(k) {
+    if (!loading[k]) loading[k] = fetch(`audio/${FILES[k]}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(a => new Promise((res, rej) => ctx.decodeAudioData(a, res, rej))).then(b => (buf[k] = b)).catch(() => null);
+    return loading[k];
+  }
+  function play(name, p) {
+    if (!st.sfx || !init() || ctx.state !== 'running') return;
+    try {
+      const k = typeof SAMPLE[name] === 'function' ? SAMPLE[name]() : SAMPLE[name];
+      if (k && buf[k]) {
+        const src = ctx.createBufferSource(); src.buffer = buf[k];
+        src.playbackRate.value = name === 'drop' ? (p || 1) * (.94 + Math.random() * .12) : 1;   // colours step up in pitch
+        src.connect(dryBus); src.start();
+      } else SFX[name](p);
+    } catch (e) { /* never let a sound break a tap */ }
+  }
 
   /* ------------------------------------------------ music: "Bao's Sunny Steps", 16 bars in C major, 100 bpm, loops */
   const EIGHTH = 60 / 100 / 2;
@@ -76,12 +100,12 @@ const Sound = (() => {
     const chord = CH[PROG[i >> 3]], k = i % 8;
     const m = MEL[i];
     if (m) {   // music box melody (a little brighter on every second time round)
-      tone(musicBus, t, hz(m[0]), m[1] * EIGHTH * 1.5 + .35, { vol: .2, partial: 4, pvol: loop % 2 ? .4 : .22 });
-      if (loop % 2) tone(musicBus, t, hz(m[0] + 12), m[1] * EIGHTH + .2, { vol: .035, type: 'triangle' });
+      tone(synthBus, t, hz(m[0]), m[1] * EIGHTH * 1.5 + .35, { vol: .2, partial: 4, pvol: loop % 2 ? .4 : .22 });
+      if (loop % 2) tone(synthBus, t, hz(m[0] + 12), m[1] * EIGHTH + .2, { vol: .035, type: 'triangle' });
     }
-    tone(musicBus, t, hz(chord[ARP[k]] + 12), .34, { vol: .075, partial: 4, pvol: .12 });           // marimba arpeggio
-    if (k === 0 || k === 4) tone(musicBus, t, hz(chord[0]), EIGHTH * 3.6, { type: 'triangle', vol: .15, attack: .01 });   // soft bass
-    if (k % 2) hiss(musicBus, t, .045, .035, 7500, 1.2);                                              // tiny shaker
+    tone(synthBus, t, hz(chord[ARP[k]] + 12), .34, { vol: .075, partial: 4, pvol: .12 });           // marimba arpeggio
+    if (k === 0 || k === 4) tone(synthBus, t, hz(chord[0]), EIGHTH * 3.6, { type: 'triangle', vol: .15, attack: .01 });   // soft bass
+    if (k % 2) hiss(synthBus, t, .045, .035, 7500, 1.2);                                              // tiny shaker
   }
   function tick() {
     while (nextT < ctx.currentTime + .2) {
@@ -90,15 +114,29 @@ const Sound = (() => {
       step = (step + 1) % STEPS; if (!step) loop++;
     }
   }
+  // sunny track everywhere, the calm lullaby on the journal pages
+  const mood = () => /^#\/journal/.test(location.hash) ? 'calm' : 'sunny';
+  function level() { const v = srcNode ? .55 : MUSIC_VOL; return ducked ? v * .3 : v; }
+  function setBus(tc = .5) { musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(level(), ctx.currentTime, tc); }
   function startMusic() {
-    if (!ctx || timer || !st.music || ctx.state !== 'running') return;
-    nextT = ctx.currentTime + .1;
-    musicBus.gain.cancelScheduledValues(ctx.currentTime);
-    musicBus.gain.setTargetAtTime(ducked ? DUCK_VOL : MUSIC_VOL, ctx.currentTime, .6);
-    timer = setInterval(tick, 50);
+    if (!ctx || !st.music || ctx.state !== 'running') return;
+    const m = mood();
+    if (buf[m]) { if (curMood !== m) { stopSynth(); playTrack(m); } return; }
+    if (!srcNode && !timer) { nextT = ctx.currentTime + .1; timer = setInterval(tick, 50); setBus(.6); }
+    load(m).then(b => { if (b && st.music && !document.hidden && (timer || srcNode)) startMusic(); });
   }
+  function playTrack(m) {
+    const t = ctx.currentTime;
+    if (srcNode) { const o = srcNode; srcGain.gain.setTargetAtTime(0, t, .5); setTimeout(() => { try { o.stop(); } catch (e) {} }, 2500); }
+    const s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = buf[m]; s.loop = true; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(1, t, .7);
+    s.connect(g); g.connect(musicBus); s.start(t);
+    srcNode = s; srcGain = g; curMood = m; setBus();
+  }
+  function stopSynth() { if (timer) { clearInterval(timer); timer = null; } }
   function stopMusic() {
-    if (!timer) return; clearInterval(timer); timer = null;
+    stopSynth();
+    if (srcNode) { const o = srcNode; setTimeout(() => { try { o.stop(); } catch (e) {} }, 600); srcNode = null; srcGain = null; curMood = null; }
     musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(0, ctx.currentTime, .15);
   }
 
@@ -106,6 +144,7 @@ const Sound = (() => {
   // iPads only allow sound after a tap: the first tap starts the music.
   function unlock() {
     if (!init()) return;
+    if (!unlock.done) { unlock.done = true; Object.keys(SAMPLE).forEach(k => typeof SAMPLE[k] === 'string' && load(SAMPLE[k])); load('drop'); load('drop2'); }
     if (ctx.state !== 'running') ctx.resume().then(startMusic).catch(() => {}); else startMusic();
   }
   document.addEventListener('pointerdown', e => {
@@ -124,6 +163,7 @@ const Sound = (() => {
     if (k === 'sfx' && st.sfx) play('drop');
     window.toast && toast(k === 'music' ? (st.music ? 'Music on 🎵' : 'Music off') : (st.sfx ? 'Sounds on 🔔' : 'Sounds off'));
   });
+  addEventListener('hashchange', () => { if (ctx && (timer || srcNode)) startMusic(); });
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) { stopMusic(); ctx.suspend(); } else ctx.resume().then(startMusic).catch(() => {});
@@ -140,8 +180,7 @@ const Sound = (() => {
   }
   // music goes quiet while Bao is talking
   function duck(on) {
-    ducked = on; if (!ctx || !timer) return;
-    musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(on ? DUCK_VOL : MUSIC_VOL, ctx.currentTime, .25);
+    ducked = on; if (ctx && (timer || srcNode)) setBus(.25);
   }
   const buttons = () => `<div class="snd"><button data-snd="music"></button><button data-snd="sfx"></button></div>`;
   const paintAll = root => (root || document).querySelectorAll('[data-snd]').forEach(paint);
