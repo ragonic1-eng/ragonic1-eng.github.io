@@ -1,8 +1,10 @@
 // Bao the bear: the talking trip buddy in the kids' Taiwan Passport journal app (passport/ on the site).
 // A 6-year-old speaks, the iPad turns it into text, and Bao answers in a few short sentences that the iPad reads aloud.
 // No tools, no web search, nothing stored here. The family's private trip link authorizes each paid call.
-// Default model is Claude; the BAO_MODEL secret can name another, e.g. a GPT model the relay offers (sent as Chat Completions).
-const MODEL = 'claude-opus-5-5';
+// Default model is ChatGPT's own (chat-latest, sent as Chat Completions); the BAO_MODEL secret can name another the relay offers.
+// If the relay can't serve that model, Bao asks Claude once instead, so she still gets an answer.
+const MODEL = 'chat-latest', BACKUP = 'claude-opus-5-5';
+const isGpt = m => /^(gpt|chatgpt|chat-latest|o\d)/i.test(m);
 const text = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max) : '';
 
 export const SYSTEM = `You are Bao, a cheerful little Formosan black bear cub: a Taiwan black bear with a cream V on your chest, a red explorer cap and a small yellow backpack. You live inside the travel-journal app on the iPad of a 6-year-old girl from Singapore (her name is below), on her family's trip to Taiwan from 7 to 13 December 2026. You are her trip buddy: you cheer her on, wonder about things with her, and help her notice, draw and remember her adventure. Her family is on the trip with her, including her parents and her little brother.
@@ -78,6 +80,13 @@ export function createBaoHandler({ env, fetcher = fetch }) {
     const r = await fetcher(base + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: service, Authorization: 'Bearer ' + service, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw Error('BACKEND'); return r.json();
   }
+  function callModel(relay, model, system, messages) {
+    const gpt = isGpt(model);
+    const headers = { 'x-api-key': relayKey(), Authorization: 'Bearer ' + relayKey(), 'Content-Type': 'application/json', ...(gpt ? {} : { 'anthropic-version': '2023-06-01' }) };
+    return fetcher(relay + (gpt ? '/v1/chat/completions' : '/v1/messages'), { method: 'POST', signal: AbortSignal.timeout(40000), headers,
+      body: JSON.stringify(gpt ? { model, max_completion_tokens: 2000, messages: [{ role: 'system', content: system }, ...messages] }
+        : { model, max_tokens: 2000, output_config: { effort: 'low' }, system, messages }) });
+  }
   function relayOrigin() { let u; try { u = new URL((env('QWEN_BASE_URL') || '').trim()); } catch { return ''; } return u.protocol === 'https:' && !/(^|\.)dashscope(-intl)?\.aliyuncs\.com$/i.test(u.hostname) ? u.origin : ''; }
 
   return async req => {
@@ -95,11 +104,12 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
       if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
       const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
-      const model = (env('BAO_MODEL') || MODEL).trim(), gpt = /^(gpt|chatgpt|o\d)/i.test(model);
-      const headers = { 'x-api-key': relayKey(), Authorization: 'Bearer ' + relayKey(), 'Content-Type': 'application/json', ...(gpt ? {} : { 'anthropic-version': '2023-06-01' }) };
-      const response = await fetcher(relay + (gpt ? '/v1/chat/completions' : '/v1/messages'), { method: 'POST', signal: AbortSignal.timeout(40000), headers,
-        body: JSON.stringify(gpt ? { model, max_completion_tokens: 2000, messages: [{ role: 'system', content: system }, ...messages] }
-          : { model, max_tokens: 2000, output_config: { effort: 'low' }, system, messages }) });
+      let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages);
+      if (!response.ok && response.status !== 429 && model !== BACKUP) {
+        log('PROVIDER', model + ' HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200));
+        model = BACKUP; response = await callModel(relay, model, system, messages);
+      }
+      const gpt = isGpt(model);
       if (!response.ok) { log('PROVIDER', 'HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200)); return reply(response.status === 429 ? 429 : 502, { error: 'Bao is having a little nap. Try again soon!' }); }
       const message = await response.json();
       // A declined request still returns 200: Bao then kindly points her to a grown-up instead.
