@@ -22,18 +22,22 @@ const PUFFS = {
   brolly:  { name: 'Brolly Drizzle', icon: 'rain', hp: 5, shield: 7, speed: .2, size: .95, bite: 1, desc: 'Hides behind an umbrella. Pop it off!' },
   typhoon: { name: 'Tiny Typhoon', icon: 'cloud', hp: 48, speed: .1, size: 1.55, bite: 2, boss: true, desc: 'The big swirly boss of the rain puffs.' },
 };
-// [seconds, puff, how many, big wave]
+const ENEMIES = { ...PUFFS };
+for (const [k, z] of Object.entries(Zombies.TYPES)) ENEMIES[k] = { ...z, zombie: true, size: z.size || 1 };
+// [seconds, enemy, how many, big wave]
 const LEVELS = [
   { name: 'Lantern Lane', team: ['lantern', 'tea'], tip: 'Tap a helper card, then tap the street to put it there. Tap the glowing ✨ to collect it!',
     waves: [[22, 'drizzle'], [38, 'drizzle'], [50, 'drizzle'], [60, 'drizzle'], [70, 'drizzle'], [86, 'drizzle', 3, 1]] },
-  { name: 'Rainy Raohe', team: ['lantern', 'tea', 'tower'], tip: 'Taipei 101 is super strong. Put it in front to protect your bubble teas!',
-    waves: [[20, 'drizzle'], [32, 'drizzle'], [42, 'puffy'], [52, 'drizzle', 2], [64, 'puffy'], [74, 'drizzle'], [90, 'drizzle', 3, 1], [92, 'puffy']] },
-  { name: 'Frosty Shilin', team: ['lantern', 'tea', 'tower', 'ice'], tip: 'Shaved Ice makes puffs slow. Brolly Drizzles hide behind umbrellas!',
-    waves: [[20, 'drizzle'], [30, 'brolly'], [40, 'drizzle', 2], [52, 'puffy'], [60, 'brolly'], [70, 'puffy', 2], [88, 'drizzle', 3, 1], [90, 'brolly', 2]] },
-  { name: 'Steamy Street', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'Hot Pot goes WHOOSH! Put it where lots of puffs are.',
-    waves: [[18, 'drizzle'], [28, 'puffy'], [38, 'brolly', 2], [50, 'drizzle', 3], [62, 'puffy', 2], [74, 'brolly', 2], [92, 'drizzle', 4, 1], [94, 'puffy', 2]] },
-  { name: 'Typhoon Night', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'A Tiny Typhoon is coming! Get lots of bubble teas ready.',
-    waves: [[18, 'drizzle'], [28, 'drizzle', 2], [40, 'brolly'], [50, 'puffy', 2], [62, 'brolly', 2], [76, 'drizzle', 3], [96, 'typhoon', 1, 1], [98, 'puffy', 2], [104, 'drizzle', 3]] },
+  { name: 'Rainy Raohe', team: ['lantern', 'tea', 'tower'], tip: 'Street zombies are coming! Put Taipei 101 in front to protect your bubble teas!',
+    waves: [[20, 'drizzle'], [32, 'zombie'], [42, 'puffy'], [52, 'drizzle', 2], [64, 'zombie'], [74, 'puffy'], [90, 'zombie', 2, 1], [92, 'drizzle', 2]] },
+  { name: 'Frosty Shilin', team: ['lantern', 'tea', 'tower', 'ice'], tip: 'Shaved Ice makes them slow. Knock the lanterns off the zombies\' heads!',
+    waves: [[20, 'drizzle'], [30, 'brolly'], [40, 'zombie', 2], [52, 'lanternhead'], [60, 'brolly'], [70, 'puffy', 2], [88, 'lanternhead', 2, 1], [90, 'zombie', 2]] },
+  { name: 'Steamy Street', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'Scooter zombies are fast! Hot Pot goes WHOOSH where lots of them are.',
+    waves: [[18, 'zombie'], [28, 'puffy'], [38, 'lanternhead', 2], [50, 'scooter'], [60, 'signhead'], [72, 'brolly', 2], [90, 'zombie', 3, 1], [92, 'scooter'], [94, 'signhead']] },
+  { name: 'Typhoon Night', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'A Tiny Typhoon AND zombies! Get lots of bubble teas ready.',
+    waves: [[18, 'drizzle'], [28, 'zombie', 2], [40, 'signhead'], [50, 'scooter', 2], [62, 'lanternhead', 2], [76, 'puffy', 2], [96, 'typhoon', 1, 1], [98, 'zombie', 2], [104, 'scooter']] },
+  { name: 'Zombie Parade', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'Big Grumble hides behind a giant shop sign. Save a Hot Pot for him!',
+    waves: [[16, 'zombie'], [26, 'lanternhead'], [36, 'scooter'], [44, 'zombie', 2], [54, 'signhead'], [64, 'scooter', 2], [74, 'lanternhead', 2], [96, 'grumble', 1, 1], [98, 'signhead', 2], [104, 'zombie', 3]] },
 ];
 
 const pips = (n, of = 5) => '●'.repeat(n) + `<span class="off">${'●'.repeat(of - n)}</span>`;
@@ -44,8 +48,9 @@ function teamCard(k, locked) {
     <dl><dt>❤️ Health</dt><dd>${pips(h.health)}</dd><dt>💥 Power</dt><dd>${pips(h.power)}</dd><dt>⏩ Speed</dt><dd>${pips(h.speed)}</dd><dt>✨ Cost</dt><dd>${h.cost}</dd></dl></div>`;
 }
 function puffCard(k) {
-  const p = PUFFS[k];
-  return `<div class="g-card enemy"><img class="anim-${p.icon}" src="${ICON(p.icon)}" alt=""><b>${p.name}</b><span class="skill">${p.boss ? '🌀 Boss' : '🌧️ Puff'}</span><p>${p.desc}</p></div>`;
+  const p = ENEMIES[k];
+  const pic = p.zombie ? `<img class="anim-z" src="${Zombies.card(k)}" alt="">` : `<img class="anim-${p.icon}" src="${ICON(p.icon)}" alt="">`;
+  return `<div class="g-card enemy">${pic}<b>${p.name}</b><span class="skill">${p.boss ? (p.zombie ? '👑 Boss' : '🌀 Boss') : p.zombie ? '🧟 Zombie' : '🌧️ Puff'}</span><p>${p.desc}</p></div>`;
 }
 const loadSave = async () => (await DB.kget('guard')) || { beaten: 0, stars: {} };
 
@@ -54,7 +59,7 @@ routes.guard = async n => {
   if (n && LEVELS[n - 1] && n <= save.beaten + 1) return play(n, save);
   const have = LEVELS[Math.min(save.beaten, LEVELS.length - 1)].team;
   app.innerHTML = `<div class="screen guard-menu">
-    ${bar('🏮 Night Market Guard', "Keep the rain puffs away from Bao's snack stall!", '#/')}
+    ${bar('🏮 Night Market Guard', "Keep the rain puffs and street zombies away from Bao's snack stall!", '#/')}
     <div class="g-levels">${LEVELS.map((L, i) => {
       const open = i <= save.beaten, st = save.stars[i + 1] || 0;
       return `<button class="g-level ${open ? '' : 'locked'}" ${open ? `data-go="#/guard/${i + 1}"` : 'data-lock'}><b>${open ? i + 1 : '🔒'}</b><span>${L.name}</span><em>${st ? '⭐'.repeat(st) : ''}</em></button>`;
@@ -62,7 +67,7 @@ routes.guard = async n => {
     <h2 class="g-h">Meet the snack team</h2>
     <div class="g-team">${Object.keys(HELPERS).map(k => teamCard(k, !have.includes(k))).join('')}</div>
     <h2 class="g-h">Watch out for…</h2>
-    <div class="g-team">${Object.keys(PUFFS).map(puffCard).join('')}</div>
+    <div class="g-team">${Object.keys(ENEMIES).map(puffCard).join('')}</div>
   </div>`;
   $$('[data-lock]').forEach(b => b.onclick = () => toast('Win the level before to open this one! 🔒'));
 };
@@ -94,11 +99,15 @@ async function play(n, save) {
   const cv = $('#g-cv'), g = cv.getContext('2d'), over = $('#g-over');
   const spr = {};
   const icons = [...new Set([...L.team.map(k => HELPERS[k].icon), ...Object.values(PUFFS).map(p => p.icon), 'umbrella', 'star'])];
-  await Promise.all([...icons.map(async k => spr[k] = await raster(ICON(k))), raster(BAO('wave'), 300).then(c => spr.bao = c)]);
+  await Promise.all([...icons.map(async k => spr[k] = await raster(ICON(k))), raster(BAO('wave'), 300).then(c => spr.bao = c), Zombies.ready]);
+  const fam = await Family.list();   // our own family, if a grown-up added their pictures on this device
+  await Promise.all(fam.map(async m => { m.img = await loadImg(m.url).catch(() => null); }));
+  const famOk = fam.filter(m => m.img).slice(0, 5), FAM_ROWS = famOk.length > 4 ? [0, 1, 2, 3, 4] : [0, 1, 3, 4];
+  const famIn = famOk.map((m, i) => ({ ...m, r: FAM_ROWS[i], jump: 0 }));
   if (!$('#g-cv')) return;   // left the screen while loading
 
   const S = { glow: START_GLOW, lives: 3, t: 0, sel: null, run: false, paused: false, over: false, shake: 0,
-              grid: Array.from({ length: ROWS }, () => Array(COLS).fill(null)), helpers: [], puffs: [], shots: [], glows: [], fx: [], zaps: [],
+              grid: Array.from({ length: ROWS }, () => Array(COLS).fill(null)), helpers: [], puffs: [], shots: [], glows: [], fx: [], zaps: [], decals: [],
               queue: [], total: 0, skyT: 7, cd: {}, lastSnd: {} };
   L.waves.forEach(([at, type, count = 1, big = 0]) => { for (let i = 0; i < count; i++) S.queue.push({ at: at + i * .9, type, big: big && !i }); });
   S.queue.sort((a, b) => a.at - b.at); S.total = S.queue.length;
@@ -204,7 +213,7 @@ async function play(n, save) {
     Sound.play('drop', 1.2);
   }
   function spawnPuff(type) {
-    const D = PUFFS[type], used = S.puffs.filter(p => p.x > COLS - 1).map(p => p.r);
+    const D = ENEMIES[type], used = S.puffs.filter(p => p.x > COLS - 1).map(p => p.r);
     const free = [...Array(ROWS).keys()].filter(r => !used.includes(r)), r = pick(free.length ? free : [...Array(ROWS).keys()]);
     S.puffs.push({ type, D, r, x: COLS + .55, hp: D.hp, max: D.hp, shield: D.shield || 0, age: 0, seed: Math.random() * 9, hitT: 0, slowT: 0, drip: 0, bite: null });
   }
@@ -220,12 +229,20 @@ async function play(n, save) {
     if (p.dead) return; p.hitT = .14;
     if (p.shield > 0) {
       p.shield -= dmg;
-      if (p.shield <= 0) { S.fx.push({ kind: 'brolly', x: p.x - .2, y: p.r + .1, vx: 1.4, vy: -2.6, rot: 0, life: 1.3, max: 1.3 }); Sound.play('pop'); }
+      if (p.shield <= 0) {
+        if (p.D.zombie) {   // the armour falls off: a lantern, a sign, a shop board, or the scooter tumbles away
+          S.fx.push({ kind: 'gear', gear: p.D.gear, x: p.x + (p.D.gear === 'scooter' ? 0 : -.1), y: p.r + (p.D.gear === 'scooter' ? .9 : .2), vx: 1.2, vy: p.D.gear === 'scooter' ? -1 : -2.6, rot: 0, life: 1.2, max: 1.2, s: p.D.size });
+          if (p.D.speed2) p.speedNow = p.D.speed2;
+          for (let i = 0; i < 8; i++) S.fx.push({ kind: 'dot', x: p.x, y: p.r + .3, vx: (Math.random() - .5) * 3, vy: -Math.random() * 2.5, life: .6, max: .6, col: pick(['#ffd54a', '#e5533d', '#5ec2d8']), s: .04 });
+        } else S.fx.push({ kind: 'brolly', x: p.x - .2, y: p.r + .1, vx: 1.4, vy: -2.6, rot: 0, life: 1.3, max: 1.3 });
+        Sound.play('pop');
+      }
       return;
     }
     p.hp -= dmg; if (slow) p.slowT = slow;
     if (p.hp <= 0) {
       p.dead = true; snd('poof', .05);
+      if (p.D.zombie) S.fx.push({ kind: 'zfall', type: p.type, x: p.x, y: p.r + .92, vx: 0, vy: 0, life: .7, max: .7, s: p.D.size, slow: !!p.slowT });
       for (let i = 0; i < (p.D.boss ? 40 : 16); i++) { const a = Math.random() * 7, v = 1 + Math.random() * 2;
         S.fx.push({ kind: i % 3 ? 'dot' : 'star', x: p.x, y: p.r + .45, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: .8, max: .8, col: pick(RAINBOW), s: .05 + Math.random() * .05 }); }
       if (p.D.boss) { S.shake = .5; addGlow(p.x, p.r + .2, p.r + .6, 50); }
@@ -243,7 +260,7 @@ async function play(n, save) {
     S.t += dt; S.shake = Math.max(0, S.shake - dt);
     while (S.queue.length && S.queue[0].at <= S.t) {
       const q = S.queue.shift();
-      if (q.big) { banner(q.type === 'typhoon' ? '🌀 The Tiny Typhoon is coming!' : '🌧️ A big wave of puffs!'); Sound.play('chime'); }
+      if (q.big) { banner(q.type === 'typhoon' ? '🌀 The Tiny Typhoon is coming!' : q.type === 'grumble' ? '👑 Big Grumble is coming!' : ENEMIES[q.type].zombie ? '🧟 A big wave of zombies!' : '🌧️ A big wave of puffs!'); Sound.play('chime'); }
       spawnPuff(q.type);
     }
     S.skyT -= dt; if (S.skyT <= 0) { S.skyT = 11; addGlow(.5 + Math.random() * (COLS - 1), -.3, .7 + Math.random() * (ROWS - 1.2), 25, true); }
@@ -273,13 +290,22 @@ async function play(n, save) {
       p.bite = h || null;
       if (h) {
         h.hp -= p.D.bite * dt * slow; h.hurt = .15; p.drip -= dt;
-        if (p.drip <= 0) { p.drip = .3; S.fx.push({ kind: 'drop', x: h.c + .5 + (Math.random() - .3) * .4, y: h.r + .1, vx: 0, vy: 1.5, life: .45, max: .45, s: .05 }); }
+        if (p.drip <= 0) { p.drip = .3;
+          if (p.D.zombie) { S.fx.push({ kind: 'dot', x: h.c + .6, y: h.r + .45, vx: (Math.random() - .2) * 1.5, vy: -1 - Math.random(), life: .45, max: .45, col: pick(['#c9a27a', '#8a5a3a', '#e6d3b0']), s: .04 }); snd('pew', .5); }
+          else S.fx.push({ kind: 'drop', x: h.c + .5 + (Math.random() - .3) * .4, y: h.r + .1, vx: 0, vy: 1.5, life: .45, max: .45, s: .05 }); }
         if (h.hp <= 0) { h.dead = true; S.grid[h.r][h.c] = null; snd('aww', .4);
           for (let i = 0; i < 10; i++) S.fx.push({ kind: 'dot', x: h.c + .5, y: h.r + .5, vx: (Math.random() - .5) * 2, vy: -Math.random() * 2, life: .6, max: .6, col: '#d8cbb0', s: .06 }); }
-      } else p.x -= p.D.speed * slow * dt;
+      } else {
+        p.x -= (p.speedNow || p.D.speed) * slow * dt;
+        if (p.D.zombie && (p.crackAt === undefined || p.crackAt - p.x > .55) && p.x < COLS) {   // the street cracks where zombies stomp
+          p.crackAt = p.x; S.decals.push({ x: p.x + (Math.random() - .5) * .2, r: p.r, skid: p.D.gear === 'scooter' && p.shield > 0, seed: Math.random() * 99, rot: Math.random() * 6 });
+          if (S.decals.length > 80) S.decals.shift();
+        }
+      }
       if (p.x < -.3) {   // a puff reached Bao's stall
-        p.dead = true; S.lives--; updLives(); S.shake = .4; Sound.play('aww');
-        for (let i = 0; i < 14; i++) S.fx.push({ kind: 'drop', x: -.2, y: p.r + .4, vx: (Math.random() - .5) * 2.5, vy: -1 - Math.random() * 2, life: .7, max: .7, s: .06 });
+        p.dead = true; S.lives--; updLives(); S.shake = .4; Sound.play('aww'); famIn.forEach(m => { if (Math.abs(m.r - p.r) <= 1) m.jump = .5; });
+        for (let i = 0; i < 14; i++) S.fx.push(p.D.zombie ? { kind: 'dot', x: -.2, y: p.r + .4, vx: (Math.random() - .5) * 2.5, vy: -1 - Math.random() * 2, life: .7, max: .7, col: pick(['#c96a4f', '#8a5a3a', '#e6d3b0']), s: .06 }
+                                                       : { kind: 'drop', x: -.2, y: p.r + .4, vx: (Math.random() - .5) * 2.5, vy: -1 - Math.random() * 2, life: .7, max: .7, s: .06 });
         if (S.lives <= 0) return end(false);
       }
     }
@@ -298,8 +324,9 @@ async function play(n, save) {
       else { if (o.y < o.ty) o.y = Math.min(o.ty, o.y + (o.sky ? 1.1 : 1.8) * dt); if (o.age > 8) collect(o); }   // never left behind: it flies in by itself
     }
     S.glows = S.glows.filter(o => !o.done);
-    for (const f of S.fx) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; if (f.kind !== 'steam') f.vy += (f.kind === 'brolly' ? 5 : 3) * dt; if (f.kind === 'brolly') f.rot += dt * 6; }
+    for (const f of S.fx) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; if (f.kind !== 'steam' && f.kind !== 'zfall') f.vy += (f.kind === 'brolly' || f.kind === 'gear' ? 5 : 3) * dt; if (f.kind === 'brolly' || f.kind === 'gear') f.rot += dt * 6; }
     S.fx = S.fx.filter(f => f.life > 0);
+    for (const m of famIn) if (m.jump > 0) m.jump = Math.max(0, m.jump - dt);
     for (const z of S.zaps) z.life -= dt;
     S.zaps = S.zaps.filter(z => z.life > 0);
     if (!S.queue.length && !S.puffs.length) end(true);
@@ -327,8 +354,21 @@ async function play(n, save) {
       g.restore();
     }
   }
+  function drawFamily() {   // each family member stands in a row of the stall; they wobble when a zombie comes close, and hop when one gets through
+    for (const m of famIn) {
+      const near = S.puffs.some(p => p.r === m.r && p.x < 2.2), h = cell * .98, w = h * m.img.width / m.img.height;
+      const x = (gx - cell * .06) * (m.r % 2 ? .3 : .7), y = Y(m.r + .97);
+      const hop = m.jump > 0 ? Math.sin(m.jump / .5 * Math.PI) * cell * .3 : 0;
+      g.save(); g.translate(x, y - hop - Math.abs(Math.sin(S.t * 2 + m.r)) * 2); g.rotate(near ? Math.sin(S.t * 14 + m.r) * .07 : Math.sin(S.t * 1.5 + m.r) * .02);
+      g.fillStyle = 'rgba(30,15,25,.25)'; g.beginPath(); g.ellipse(0, hop, w * .3, h * .04, 0, 0, 7); g.fill();
+      g.drawImage(m.img, -w / 2, -h, w, h);
+      if (near) { g.font = `${cell * .26}px sans-serif`; g.textAlign = 'center'; g.fillText('😱', w * .35, -h * .9); }
+      g.restore();
+    }
+  }
   function drawBao() {   // Bao minds the stall: bobs, and jumps a little when puffs get close
-    const near = S.puffs.some(p => p.x < 1.5), w = Math.min((gx - cell * .1) * .9, cell * 1.5), x = (gx - cell * .06) / 2, y = Y(ROWS / 2 + .35);
+    const crowd = famIn.some(m => m.r === 2);   // someone stands in the middle row: Bao steps to the side and shrinks a little
+    const near = S.puffs.some(p => p.x < 1.5), w = Math.min((gx - cell * .1) * .9, cell * 1.5) * (crowd ? .62 : 1), x = (gx - cell * .06) * (crowd ? .27 : .5), y = Y(ROWS / 2 + (crowd ? .45 : .35));
     g.save(); g.translate(x, y + Math.sin(S.t * 2.2) * 3 - (near ? Math.abs(Math.sin(S.t * 9)) * 6 : 0)); g.rotate(near ? Math.sin(S.t * 9) * .05 : 0); sprite(spr.bao, w); g.restore();
   }
   function drawHelper(h) {
@@ -370,7 +410,25 @@ async function play(n, save) {
     if (h.k === 'pot') { const f = 1 - Math.max(0, h.t) / D.fuse; g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 4; i++) { const p = (t * 1.4 + i / 4) % 1; g.beginPath(); g.arc(cx + Math.sin(i * 2 + t * 3) * s * .15, cy - s * .2 - p * s * (.4 + f * .5), (4 + p * 8) * (1 + f), 0, 7); g.globalAlpha = 1 - p; g.fill(); } g.globalAlpha = 1; }
     if (h.hp < h.max && h.k !== 'pot') bar2(cx, cy + cell * .4, h.hp / h.max, '#4f9a4f');
   }
+  function drawDecal(d) {   // cracked bricks and rubble (or skid marks from a scooter)
+    const cx = X(d.x), cy = Y(d.r + .62), k = cell / 100;
+    g.save(); g.translate(cx, cy);
+    if (d.skid) { g.strokeStyle = 'rgba(40,25,30,.28)'; g.lineWidth = 4 * k; g.beginPath(); g.moveTo(-28 * k, 10 * k); g.lineTo(28 * k, 8 * k); g.moveTo(-28 * k, 22 * k); g.lineTo(28 * k, 20 * k); g.stroke(); g.restore(); return; }
+    g.rotate(d.rot); g.strokeStyle = 'rgba(60,25,20,.55)'; g.lineWidth = 2.2 * k; g.beginPath();
+    let r = d.seed; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+    for (let a = 0; a < 3; a++) { g.moveTo(0, 0); let px = 0, py = 0; for (let i = 0; i < 4; i++) { px += (rnd() * 14 + 4) * k * Math.cos(a * 2.1 + rnd()); py += (rnd() * 14 + 4) * k * Math.sin(a * 2.1 + rnd()); g.lineTo(px, py); } }
+    g.stroke();
+    g.fillStyle = 'rgba(70,40,30,.35)'; g.beginPath(); g.ellipse(0, 0, 8 * k, 5 * k, 0, 0, 7); g.fill();
+    for (let i = 0; i < 4; i++) { g.fillStyle = ['#a8523c', '#8f8678', '#c96a4f', '#6f5a4a'][i]; g.beginPath(); const bx = (rnd() - .5) * 34 * k, by = (rnd() - .5) * 20 * k; g.moveTo(bx, by); g.lineTo(bx + 6 * k, by + 2 * k); g.lineTo(bx + 3 * k, by + 6 * k); g.closePath(); g.fill(); }
+    g.restore();
+  }
+  function drawZombie(p) {
+    const D = p.D, s = cell * 1.08 * D.size;
+    Zombies.draw(g, p.type, X(p.x), Y(p.r + .94), s, { t: p.age + p.seed, walk: !p.bite, bite: !!p.bite, flash: p.hitT > 0, cold: p.slowT > 0, gearOn: p.shield > 0, gearHp: D.shield ? p.shield / D.shield : 1 });
+    if (p.hp < p.max) bar2(X(p.x), Y(p.r + .94) + 4, p.hp / p.max, D.boss ? '#8e5aa8' : '#4f9a4f');
+  }
   function drawPuff(p) {
+    if (p.D.zombie) return drawZombie(p);
     const D = p.D, s = cell * D.size, cx = X(p.x), cy = Y(p.r + .45), t = p.age + p.seed;
     let sx = 1, sy = 1, rot = Math.sin(t * 2) * .06, dy = Math.sin(t * 4) * cell * .05;
     if (p.bite) { const k = Math.abs(Math.sin(t * 6)); rot = -.16 - k * .08; sx = 1 + k * .06; sy = 1 - k * .06; }   // leaning in for a nibble
@@ -393,7 +451,8 @@ async function play(n, save) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     if (S.shake) g.translate((Math.random() - .5) * 10 * S.shake, (Math.random() - .5) * 10 * S.shake);
     g.drawImage(bg, 0, 0, W, H);
-    drawLanternString(); drawBao();
+    S.decals.forEach(drawDecal);
+    drawLanternString(); drawFamily(); drawBao();
     if (S.sel && S.hover) { const [r, c] = S.hover; if (r >= 0 && r < ROWS && c >= 0 && c < COLS && !S.grid[r][c]) { g.fillStyle = 'rgba(255,230,140,.35)'; g.fillRect(X(c), Y(r), cell, cell); g.globalAlpha = .5; g.save(); g.translate(X(c + .5), Y(r + .5)); sprite(spr[HELPERS[S.sel].icon], cell * .8); g.restore(); g.globalAlpha = 1; } }
     for (let r = 0; r < ROWS; r++) { S.helpers.filter(h => h.r === r).forEach(drawHelper); S.puffs.filter(p => p.r === r).sort((a, b) => b.x - a.x).forEach(drawPuff); }
     for (const s of S.shots) {
@@ -411,6 +470,8 @@ async function play(n, save) {
       if (f.kind === 'steam') { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, cell * f.s * (1.6 - k * .6), 0, 7); g.fill(); }
       else if (f.kind === 'drop') { g.fillStyle = '#7cc4f0'; g.beginPath(); g.ellipse(x, y, cell * f.s * .6, cell * f.s, 0, 0, 7); g.fill(); }
       else if (f.kind === 'brolly') { g.save(); g.translate(x, y); g.rotate(f.rot); sprite(spr.umbrella, cell * .6); g.restore(); }
+      else if (f.kind === 'gear') { const sz = cell * 1.08 * (f.s || 1); g.save(); g.translate(x, y); g.rotate(f.rot * (f.gear === 'scooter' ? .4 : 1)); g.scale(sz, sz); g.translate(0, f.gear === 'scooter' ? 0 : 1); Zombies.gear(g, f.gear, { t: 0, gearHp: 0 }); g.restore(); }
+      else if (f.kind === 'zfall') { const k2 = 1 - f.life / f.max, sz = cell * 1.08 * (f.s || 1); g.save(); g.translate(x, y); g.rotate(k2 * 1.4); Zombies.draw(g, f.type, 0, 0, sz, { t: 0, cold: f.slow }); g.restore(); }
       else if (f.kind === 'star') { g.save(); g.translate(x, y); g.rotate(f.life * 6); g.fillStyle = f.col; g.beginPath(); for (let i = 0; i < 10; i++) { const rr = (i % 2 ? .4 : 1) * cell * f.s * 1.6, a2 = i * Math.PI / 5; g.lineTo(Math.cos(a2) * rr, Math.sin(a2) * rr); } g.fill(); g.restore(); }
       else { g.fillStyle = f.col; g.beginPath(); g.arc(x, y, cell * f.s, 0, 7); g.fill(); }
       g.globalAlpha = 1;
@@ -442,10 +503,11 @@ async function play(n, save) {
   /* ---------- start, pause, win, lose ---------- */
   function panel(html) { over.innerHTML = `<div class="g-panel">${html}</div>`; over.hidden = false; }
   function startPanel() {
-    panel(`${baoFig('wave')}<h2>Level ${n}: ${L.name}</h2><p>${L.tip}</p>
+    const story = famIn.length ? `<div class="g-fam">${famIn.map(m => `<img src="${m.url}" alt="${esc(m.label)}">`).join('')}</div><p class="g-story">Street zombies are chasing ${esc(Family.names(famIn))} to Bao's snack stall! Keep everyone safe!</p>` : '';
+    panel(`${story || baoFig('wave')}<h2>Level ${n}: ${L.name}</h2><p>${L.tip}</p>
       <div class="row"><button class="btn teal" id="g-go">▶️ Start!</button></div>
       <div class="g-team">${L.team.map(k => teamCard(k, false)).join('')}</div>`);
-    $('#g-go').onclick = () => { over.hidden = true; S.run = true; Voice.say(L.tip); };
+    $('#g-go').onclick = () => { over.hidden = true; S.run = true; Voice.say((famIn.length ? `The zombies are chasing ${Family.names(famIn)}! ` : '') + L.tip); };
   }
   $('#g-pause').onclick = () => {
     if (!S.run || S.over) return;

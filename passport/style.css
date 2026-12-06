@@ -740,3 +740,24 @@ body:is([data-screen=draw],[data-screen=journal],[data-screen=board],[data-scree
   .board{height:calc(100vh - 116px);width:auto}
   .tray{max-height:calc(100vh - 100px)}
 }
+/* ---------- our family (pictures kept on this device) ---------- */
+.h-fam{display:flex;align-items:flex-end;justify-content:center;gap:4px;margin:18px auto 0;padding:10px 12px 6px;background:var(--paper);border-radius:22px;box-shadow:var(--shadow);max-width:560px;position:relative}
+.h-fam-t{position:absolute;left:16px;top:8px;font-family:var(--display);font-size:16px;color:var(--ink2)}
+.h-fam .fam{display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:16px 2px 0;min-width:72px;cursor:pointer;animation:famidle 2.4s ease-in-out var(--d) infinite}
+.h-fam .fam img{height:118px;width:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.15))}
+.h-fam .fam span{font:700 14px/1.2 var(--display);color:var(--ink2);margin-top:2px}
+.h-fam .fam.hop{animation:famhop .6s var(--out)}
+@keyframes famidle{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes famhop{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(-26px) scale(1.06)}70%{transform:translateY(0) scale(1.05,.94)}}
+@media (max-width:440px){.h-fam .fam img{height:92px}.h-fam .fam{min-width:0}}
+.fam-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:10px 0}
+.fam-slot{display:flex;flex-direction:column;align-items:center;gap:6px;background:#f4ead6;border-radius:16px;padding:10px}
+.fam-slot .pic{height:110px;display:grid;place-items:center;font-size:54px}
+.fam-slot .pic img{max-height:110px;width:auto}
+.fam-slot .btn{width:100%;cursor:pointer}
+.g-fam{display:flex;justify-content:center;align-items:flex-end;gap:2px;margin-bottom:4px}
+.g-fam img{height:84px;width:auto;animation:famidle 1.2s ease-in-out infinite}
+.g-fam img:nth-child(2){animation-delay:.15s}.g-fam img:nth-child(3){animation-delay:.3s}.g-fam img:nth-child(4){animation-delay:.45s}
+.g-story{font-weight:700;color:#e5533d}
+.fam-name{width:100%;text-align:center;font:700 15px var(--display);padding:6px;border-radius:10px;border:2px solid #e6d8bd;background:#fff}
+@media (orientation:landscape) and (max-height:520px){.g-fam img{height:56px}.g-story{margin:4px 0}}
