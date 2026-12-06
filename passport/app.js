@@ -215,6 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
+const APP_V = 'v19';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1361,7 +1362,7 @@ const Buddy = {
         <button class="btn" id="b-fact">📚 Fun fact</button>
         <button class="btn" id="b-word">🀄 Chinese word</button>
         <button class="btn ghost" id="b-again" aria-label="Say it again">🔊</button>
-      </div></div>`;
+      </div><small class="bao-ver">${APP_V}</small></div>`;
     document.body.append(b, nudge, s);
     s.querySelector('.bao-close').onclick = () => this.hide();
     s.addEventListener('click', e => { if (e.target === s) this.hide(); });
