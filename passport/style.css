@@ -761,3 +761,16 @@ body:is([data-screen=draw],[data-screen=journal],[data-screen=board],[data-scree
 .g-story{font-weight:700;color:#e5533d}
 .fam-name{width:100%;text-align:center;font:700 15px var(--display);padding:6px;border-radius:10px;border:2px solid #e6d8bd;background:#fff}
 @media (orientation:landscape) and (max-height:520px){.g-fam img{height:56px}.g-story{margin:4px 0}}
+/* Zombie Guard worlds: one big card per trip day */
+.g-worlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin:18px 0 26px}
+.g-world{position:relative;overflow:hidden;background:var(--paper);border-radius:var(--r);box-shadow:var(--shadow);border:4px solid var(--c);padding:12px 12px 18px;display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--display);animation:pop-in .4s var(--d) both}
+.g-world img{height:120px;max-width:100%;object-fit:contain}
+.g-world b{font-size:21px;text-align:center}
+.g-world span{font-size:18px;color:#5a5070}
+.g-world i{position:absolute;left:0;bottom:0;height:8px;background:var(--c)}
+.g-world.locked{opacity:.55;border-style:dashed}.g-world.locked img{filter:grayscale(1) brightness(.6)}
+.g-world:active{transform:translateY(3px)}
+.g-level.boss{border-color:#8e5aa8;background:#f6effa}
+.g-fam.cheer img{animation:fam-hop .6s ease-in-out infinite alternate}
+@keyframes fam-hop{to{transform:translateY(-12px)}}
+@media (max-width:700px){.g-worlds{grid-template-columns:1fr 1fr;gap:10px}.g-world img{height:84px}.g-world b{font-size:16px}.g-world span{font-size:14px}}
