@@ -53,7 +53,7 @@ function makeRound(w, r) {   // w 0..6, r 1..10
   const newbie = Object.keys(NEW_HELPER).find(k => NEW_HELPER[k] === gi);
   const tip = r === 1 ? `Meet the ${Zombies.TYPES[own[0]].name}! ${Zombies.TYPES[own[0]].desc}` : r === ROUNDS ? `👑 Boss round! ${Zombies.TYPES[W.boss].desc}`
     : newbie ? HELPER_TIP[newbie] : TIPS[gi % TIPS.length];
-  if (gi === 1) return { w, r, name, team, tip: 'Tap a helper card, then tap the street to put it there. Tap the glowing ✨ to collect it!', hpMul: 1,
+  if (gi === 1) return { w, r, name, team, tip: 'Drag a helper card onto the street to put it there. Tap the glowing ✨ to collect it!', hpMul: 1,
     waves: [[22, 'drizzle'], [38, 'drizzle'], [50, 'drizzle'], [60, 'drizzle'], [70, 'drizzle'], [86, 'drizzle', 3, 1]] };
   const d = Math.min(1, w / 6 + (r - 1) / 18);   // 0 = gentle, 1 = hardest
   const waves = [], n = 5 + Math.round(r * .45 + w * .6), first = 20 - w, gap = 12 - d * 4;
@@ -198,7 +198,7 @@ async function play(L, save) {
     ${bar(lvl, `${WD.emoji} ${WD.name}`, `#/guard/${L.w + 1}`)}
     <div class="g-hud">
       <div class="g-glow" id="g-glow"><span>✨</span><b>${START_GLOW}</b></div>
-      <div class="g-cards">${L.team.map(k => `<button class="g-seed" data-k="${k}" data-quiet aria-label="${HELPERS[k].name}, ${HELPERS[k].cost} glow"><img src="${ICON(HELPERS[k].icon)}" alt=""><b>✨${HELPERS[k].cost}</b><i class="cd"></i></button>`).join('')}</div>
+      <div class="g-cards">${L.team.map(k => `<button class="g-seed" data-k="${k}" data-quiet aria-label="${HELPERS[k].name}, ${HELPERS[k].cost} glow"><img src="${ICON(HELPERS[k].icon)}" alt=""><b>✨${HELPERS[k].cost}</b><i class="cd"></i></button>`).join('')}<button class="g-shovel" id="g-shovel" data-quiet aria-label="Shovel: take a helper away"><span>🪏</span><b>Remove</b></button></div>
       <div class="g-lives" id="g-lives" aria-label="Lives"></div>
       <button class="g-pause" id="g-pause" data-quiet aria-label="Pause">⏸️</button>
     </div>
@@ -309,16 +309,55 @@ async function play(L, save) {
     $$('.g-seed').forEach(b => {
       const k = b.dataset.k, D = HELPERS[k], cd = S.cd[k] || 0;
       b.classList.toggle('poor', S.glow < D.cost); b.classList.toggle('sel', S.sel === k);
+      $('#g-shovel').classList.toggle('sel', S.sel === 'shovel');
       b.querySelector('.cd').style.height = (cd / D.recharge * 100) + '%';
     });
     $('#g-prog').style.width = ((S.total - S.queue.length) / S.total * 100) + '%';
   }
   $$('.g-seed').forEach(b => b.onclick = () => {
+    if (justDragged) return;
     const k = b.dataset.k, D = HELPERS[k];
     if (S.cd[k]) { Sound.play('boop'); return toast(`${D.name} is getting ready…`, 1200); }
     if (S.glow < D.cost) { Sound.play('boop'); return toast(`You need ✨${D.cost} glow`, 1400); }
     S.sel = S.sel === k ? null : k; Sound.play(S.sel ? 'pop' : 'boop'); updCards();
   });
+  $('#g-shovel').onclick = () => { if (justDragged) return; S.sel = S.sel === 'shovel' ? null : 'shovel'; Sound.play(S.sel ? 'pop' : 'boop'); updCards(); if (S.sel) toast('Tap a helper to take it away', 1400); };
+
+  /* ---------- drag a card (or the shovel) onto the street; tapping the card and then the street works too ---------- */
+  const ghost = document.createElement('div'); ghost.className = 'g-ghost'; ghost.hidden = true; document.body.append(ghost);
+  let drag = null, justDragged = false;
+  function startDrag(e, k) {
+    if (!S.run || S.paused || S.over || drag) return;
+    if (k !== 'shovel' && (S.cd[k] || S.glow < HELPERS[k].cost)) return;   // the tap explains why it can't go yet
+    drag = { k, id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+    ghost.innerHTML = k === 'shovel' ? '<span>🪏</span>' : `<img src="${ICON(HELPERS[k].icon)}" alt="">`;
+  }
+  $$('.g-seed').forEach(b => b.addEventListener('pointerdown', e => startDrag(e, b.dataset.k)));
+  $('#g-shovel').addEventListener('pointerdown', e => startDrag(e, 'shovel'));
+  const onMove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 10) return;
+    if (!drag.moved) { drag.moved = true; S.sel = drag.k; Sound.play('pop'); updCards(); Hint.stop(); }
+    ghost.hidden = false; ghost.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
+    const [, , r, c] = cellAt(e); S.hover = [r, c];
+  };
+  const onUp = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null; ghost.hidden = true;
+    if (!d.moved) return;   // just a tap: the click handler takes it from here
+    justDragged = true; setTimeout(() => justDragged = false, 80);
+    const [, , r, c] = cellAt(e), on = r >= 0 && r < ROWS && c >= 0 && c < COLS;
+    if (on && d.k === 'shovel') { const h = S.grid[r][c]; if (h) dig(h); else Sound.play('boop'); }
+    else if (on && !S.grid[r][c] && S.run && !S.over) place(d.k, r, c);
+    else Sound.play('boop');
+    S.sel = null; updCards();
+  };
+  addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
+  function dig(h) {   // the shovel takes a helper away and gives back half its glow
+    h.dead = true; S.grid[h.r][h.c] = null; S.helpers = S.helpers.filter(x => x !== h);
+    S.glow += Math.floor(HELPERS[h.k].cost / 2); updGlow(); Sound.play('pop');
+    for (let i = 0; i < 10; i++) S.fx.push({ kind: 'dot', x: h.c + .5, y: h.r + .8, vx: (Math.random() - .5) * 2, vy: -Math.random() * 1.6, life: .5, max: .5, col: '#a8693f', s: .05 });
+  }
   function banner(t) { const b = $('#g-banner'); b.textContent = t; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
   /* ---------- things in the game ---------- */
@@ -579,7 +618,8 @@ async function play(L, save) {
     g.drawImage(bg, 0, 0, W, H);
     S.decals.forEach(drawDecal);
     drawLanternString(); drawFamily(); drawBao();
-    if (S.sel && S.hover) { const [r, c] = S.hover; if (r >= 0 && r < ROWS && c >= 0 && c < COLS && !S.grid[r][c]) { g.fillStyle = 'rgba(255,230,140,.35)'; g.fillRect(X(c), Y(r), cell, cell); g.globalAlpha = .5; g.save(); g.translate(X(c + .5), Y(r + .5)); sprite(spr[HELPERS[S.sel].icon], cell * .8); g.restore(); g.globalAlpha = 1; } }
+    if (S.sel === 'shovel' && S.hover) { const [r, c] = S.hover; if (r >= 0 && r < ROWS && c >= 0 && c < COLS && S.grid[r][c]) { g.fillStyle = 'rgba(229,83,61,.35)'; g.fillRect(X(c), Y(r), cell, cell); } }
+    else if (S.sel && S.hover) { const [r, c] = S.hover; if (r >= 0 && r < ROWS && c >= 0 && c < COLS && !S.grid[r][c]) { g.fillStyle = 'rgba(255,230,140,.35)'; g.fillRect(X(c), Y(r), cell, cell); g.globalAlpha = .5; g.save(); g.translate(X(c + .5), Y(r + .5)); sprite(spr[HELPERS[S.sel].icon], cell * .8); g.restore(); g.globalAlpha = 1; } }
     for (let r = 0; r < ROWS; r++) { S.helpers.filter(h => h.r === r).forEach(drawHelper); S.puffs.filter(p => p.r === r).sort((a, b) => b.x - a.x).forEach(drawPuff); }
     for (const s of S.shots) {
       const cx = X(s.x), cy = Y(s.r + .42);
@@ -621,7 +661,8 @@ async function play(L, save) {
     for (const o of S.glows) if (!o.fly && Math.hypot(mx - X(o.x), my - Y(o.y)) < cell * .55) return collect(o);
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
     const h = S.grid[r][c];
-    if (!S.sel) { if (h) toast(`${HELPERS[h.k].name}: ${HELPERS[h.k].skill}`, 1400); else { Sound.play('boop'); toast('Tap a helper card first! 👆', 1400); } return; }
+    if (S.sel === 'shovel') { if (h) dig(h); else Sound.play('boop'); S.sel = null; updCards(); return; }
+    if (!S.sel) { if (h) toast(`${HELPERS[h.k].name}: ${HELPERS[h.k].skill}`, 1400); else { Sound.play('boop'); toast('Drag a helper card here! 👆', 1400); } return; }
     if (h) return Sound.play('boop');
     place(S.sel, r, c);
   });
@@ -683,7 +724,8 @@ async function play(L, save) {
     const o = glowTips > 0 && S.glows.find(o => !o.fly && o.age > .6);
     if (o) return Hint.show([{ at: () => o.fly ? null : onScreen(o.x, o.y), label: 'Tap the glow!' }], { key: 'g-glow', wait: 200, loops: 2 });
     const k = !S.sel && Object.keys(goal).find(k => S.helpers.filter(h => h.k === k).length < goal[k] && !S.cd[k] && S.glow >= HELPERS[k].cost);
-    if (k) return Hint.show([{ at: `.g-seed[data-k="${k}"]`, label: `Tap ${HELPERS[k].name}` }], { key: 'g-card-' + k, wait: 600 });
+    if (k) { const rc = spot(k);
+      return Hint.show([rc ? { at: `.g-seed[data-k="${k}"]`, drag: () => onScreen(rc[1] + .5, rc[0] + .5), label: `Drag ${HELPERS[k].name} onto the street` } : { at: `.g-seed[data-k="${k}"]`, label: `Tap ${HELPERS[k].name}` }], { key: 'g-card-' + k, wait: 600 }); }
     if (Hint.key.startsWith('g-')) Hint.stop();
   }
 
@@ -698,7 +740,7 @@ async function play(L, save) {
     draw(); raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
-  cleanup = () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); Voice.stop(); };
+  cleanup = () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); ghost.remove(); Voice.stop(); };
   startPanel();
 }
 })();

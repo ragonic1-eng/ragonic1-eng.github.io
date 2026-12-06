@@ -774,3 +774,12 @@ body:is([data-screen=draw],[data-screen=journal],[data-screen=board],[data-scree
 .g-fam.cheer img{animation:fam-hop .6s ease-in-out infinite alternate}
 @keyframes fam-hop{to{transform:translateY(-12px)}}
 @media (max-width:700px){.g-worlds{grid-template-columns:1fr 1fr;gap:10px}.g-world img{height:84px}.g-world b{font-size:16px}.g-world span{font-size:14px}}
+/* drag-and-drop building in Zombie Guard */
+.g-seed,.g-shovel{touch-action:none;user-select:none;-webkit-user-select:none}
+.g-shovel{width:72px;height:96px;border-radius:16px;background:#e9dcc4;box-shadow:0 5px 0 rgba(43,35,64,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid transparent;font-family:var(--display)}
+.g-shovel span{font-size:40px;line-height:1.1}.g-shovel b{font-size:14px}
+.g-shovel.sel{border-color:#e5533d;transform:translateY(-6px)}
+.g-ghost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;margin:-44px 0 0 -40px;filter:drop-shadow(0 8px 8px rgba(0,0,0,.35))}
+.g-ghost img{width:80px;height:80px;display:block}.g-ghost span{font-size:64px}
+@media (max-width:700px),(max-height:520px){.g-shovel{width:58px;height:66px}.g-shovel span{font-size:28px}.g-shovel b{font-size:12px}}
+@media (max-width:700px){.g-cards{order:5;flex:1 1 100%;flex-wrap:nowrap;justify-content:center}}
