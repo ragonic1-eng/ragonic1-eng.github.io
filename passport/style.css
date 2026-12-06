@@ -484,3 +484,10 @@ span.bao-fig.bao-cover{position:absolute}
 .pp-grid img{width:100%;aspect-ratio:1}
 .pp-grid .blank{display:grid;place-items:center;width:100%;aspect-ratio:1;font-size:54px}
 .pp-grid small{font:600 15px var(--display);text-transform:capitalize}
+
+/* ---- music & sound switches on the home cover ---- */
+.cover > .snd { position: absolute; left: 14px; bottom: 12px; z-index: 2; display: flex; gap: 8px; }
+.snd button { width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid #8a4a3c; background: #fffaf2; font-size: 20px;
+  line-height: 1; cursor: pointer; box-shadow: 0 3px 0 #e8c9a8; transition: transform .15s; }
+.snd button:active { transform: scale(.9); }
+.snd button.off { background: #efe6da; opacity: .75; }
