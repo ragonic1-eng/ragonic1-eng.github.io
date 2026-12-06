@@ -256,7 +256,7 @@ routes[''] = async () => {
     </div>
     <div id="h-fam"></div>
     <h2 class="h-play">Play &amp; learn</h2>
-    <div class="h-tiles">${[['#/guard', ICON('lantern'), 'Night Market Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
+    <div class="h-tiles">${[['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
       ['#/book', ICON('passport'), 'My Memory Book', '#e5533d'], ['#/rewards', ICON('present'), 'Treasure Chest', '#e0a21c']]
       .map(([to, pic, t, c]) => `<button class="h-tile" style="--c:${c}" data-go="${to}"><img src="${pic}" alt=""><b>${t}</b></button>`).join('')}</div>
     <div class="days">${DAYS.map((d, i) => {
@@ -1296,7 +1296,7 @@ const SCREEN_LINES = {
   book: () => 'This is your memory book. Look at all the fun we had!',
   map: () => MapView.nowLine() + ' Tap a place and I will hop there!',
   learn: () => "This is my book about Taiwan! Tap a picture and I'll read it to you.",
-  guard: () => 'Keep the rain puffs away from our snacks!',
+  guard: () => 'Keep the zombies away from our snack stall! A new world opens every day of our trip.',
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const noEmoji = s => s.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍]/gu, '').replace(/\s+/g, ' ').trim();

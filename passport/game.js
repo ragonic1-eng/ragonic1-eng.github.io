@@ -1,4 +1,5 @@
-// Night Market Guard: an original lane-defence mini game for the Taiwan Passport (code-drawn, no image model).
+// Zombie Guard (was Night Market Guard): an original lane-defence mini game for the Taiwan Passport. Seven worlds, one per trip day,
+// 10 rounds each. Zombies are painted sprites (zombies.js); helpers and streets are drawn in code.
 // Bao's snack stall is at the left of a Taiwan night-market street. Cheeky rain puffs drift in through the 夜市 gate
 // on the right; the snack team stops them. Every helper has its own health, power, speed and skill, and its own
 // idle, attack and hurt animation, drawn frame by frame in drawHelper().
@@ -24,21 +25,103 @@ const PUFFS = {
 };
 const ENEMIES = { ...PUFFS };
 for (const [k, z] of Object.entries(Zombies.TYPES)) ENEMIES[k] = { ...z, zombie: true, size: z.size || 1 };
-// [seconds, enemy, how many, big wave]
-const LEVELS = [
-  { name: 'Lantern Lane', team: ['lantern', 'tea'], tip: 'Tap a helper card, then tap the street to put it there. Tap the glowing ✨ to collect it!',
-    waves: [[22, 'drizzle'], [38, 'drizzle'], [50, 'drizzle'], [60, 'drizzle'], [70, 'drizzle'], [86, 'drizzle', 3, 1]] },
-  { name: 'Rainy Raohe', team: ['lantern', 'tea', 'tower'], tip: 'Street zombies are coming! Put Taipei 101 in front to protect your bubble teas!',
-    waves: [[20, 'drizzle'], [32, 'zombie'], [42, 'puffy'], [52, 'drizzle', 2], [64, 'zombie'], [74, 'puffy'], [90, 'zombie', 2, 1], [92, 'drizzle', 2]] },
-  { name: 'Frosty Shilin', team: ['lantern', 'tea', 'tower', 'ice'], tip: 'Shaved Ice makes them slow. Knock the lanterns off the zombies\' heads!',
-    waves: [[20, 'drizzle'], [30, 'brolly'], [40, 'zombie', 2], [52, 'lanternhead'], [60, 'brolly'], [70, 'puffy', 2], [88, 'lanternhead', 2, 1], [90, 'zombie', 2]] },
-  { name: 'Steamy Street', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'Scooter zombies are fast! Hot Pot goes WHOOSH where lots of them are.',
-    waves: [[18, 'zombie'], [28, 'puffy'], [38, 'lanternhead', 2], [50, 'scooter'], [60, 'signhead'], [72, 'brolly', 2], [90, 'zombie', 3, 1], [92, 'scooter'], [94, 'signhead']] },
-  { name: 'Typhoon Night', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'A Tiny Typhoon AND zombies! Get lots of bubble teas ready.',
-    waves: [[18, 'drizzle'], [28, 'zombie', 2], [40, 'signhead'], [50, 'scooter', 2], [62, 'lanternhead', 2], [76, 'puffy', 2], [96, 'typhoon', 1, 1], [98, 'zombie', 2], [104, 'scooter']] },
-  { name: 'Zombie Parade', team: ['lantern', 'tea', 'tower', 'ice', 'pot'], tip: 'Big Grumble hides behind a giant shop sign. Save a Hot Pot for him!',
-    waves: [[16, 'zombie'], [26, 'lanternhead'], [36, 'scooter'], [44, 'zombie', 2], [54, 'signhead'], [64, 'scooter', 2], [74, 'lanternhead', 2], [96, 'grumble', 1, 1], [98, 'signhead', 2], [104, 'zombie', 3]] },
+// Seven worlds, one for each day of the trip, with 10 rounds each. A world opens on its trip day (Taipei time),
+// or early if a grown-up says so; inside a world, each round opens when the one before is won.
+// Rounds 1-3 teach the world's new zombie, 4-6 mix it with older ones, 7-9 are harder with a big wave, 10 is the boss.
+const WORLDS = [
+  { name: 'Airport Adventure', zombies: ['suitcase'], boss: 'luggage', theme: 'airport' },
+  { name: 'Strawberry Mountains', zombies: ['farmer'], boss: 'thief', theme: 'farm' },
+  { name: 'Woolly Grassland', zombies: ['woolly'], boss: 'fog', theme: 'grass' },
+  { name: 'Pottery Town', zombies: ['pothead'], boss: 'kiln', theme: 'pottery' },
+  { name: 'Capybara Farm', zombies: ['goathorn'], boss: 'hotspring', theme: 'ranch' },
+  { name: 'Taipei Night Market', zombies: ['zombie', 'lanternhead', 'signhead', 'scooter'], boss: 'grumble', theme: 'market' },
+  { name: 'Zombie Parade Home', zombies: [], boss: 'parade', theme: 'home' },
 ];
+WORLDS.forEach((W, i) => { W.day = DAYS[i]; W.emoji = DAYS[i].emoji; });
+WORLDS[6].zombies = WORLDS.slice(0, 6).flatMap(W => W.zombies);
+const ROUNDS = 10;
+const NEW_HELPER = { tower: 3, ice: 7, pot: 13 };   // the helper joins on this round number (counted across all worlds)
+const HELPER_TIP = { tower: 'Taipei 101 joined! Put it in front to protect your bubble teas.', ice: 'Shaved Ice joined! It makes zombies slow and shivery.', pot: 'Hot Pot joined! It goes WHOOSH where lots of zombies are.' };
+const TIPS = ['Lanterns first, then bubble teas!', 'Tap the glowing ✨ to collect it!', 'Put strong Taipei 101s in front of the zombies.', 'Two bubble teas in a row are twice as strong!',
+  'Save some glow for the big wave at the end!', 'Shaved Ice slows the fast ones down.', 'Hot Pot is best where lots of zombies bunch up.'];
+function seeded(n) { let x = n * 9301 + 49297; return () => (x = (x * 9301 + 49297) % 233280) / 233280; }
+function makeRound(w, r) {   // w 0..6, r 1..10
+  const W = WORLDS[w], gi = w * ROUNDS + r, rnd = seeded(gi * 7 + 3), pick1 = a => a[Math.floor(rnd() * a.length)];
+  const team = ['lantern', 'tea', ...Object.keys(NEW_HELPER).filter(k => gi >= NEW_HELPER[k])];
+  const own = W.zombies, older = WORLDS.slice(0, w).flatMap(x => x.zombies).slice(-5), puffs = gi < 8 ? ['drizzle'] : ['drizzle', 'puffy', 'brolly'];
+  const places = W.day.places, name = r === ROUNDS ? 'Boss: ' + Zombies.TYPES[W.boss].name : (r > places.length ? 'Back to ' : '') + places[(r - 1) % places.length];
+  const newbie = Object.keys(NEW_HELPER).find(k => NEW_HELPER[k] === gi);
+  const tip = r === 1 ? `Meet the ${Zombies.TYPES[own[0]].name}! ${Zombies.TYPES[own[0]].desc}` : r === ROUNDS ? `👑 Boss round! ${Zombies.TYPES[W.boss].desc}`
+    : newbie ? HELPER_TIP[newbie] : TIPS[gi % TIPS.length];
+  if (gi === 1) return { w, r, name, team, tip: 'Drag a helper card onto the street to put it there. Tap the glowing ✨ to collect it!', hpMul: 1,
+    waves: [[22, 'drizzle'], [38, 'drizzle'], [50, 'drizzle'], [60, 'drizzle'], [70, 'drizzle'], [86, 'drizzle', 3, 1]] };
+  const d = Math.min(1, w / 6 + (r - 1) / 18);   // 0 = gentle, 1 = hardest
+  const waves = [], n = 5 + Math.round(r * .45 + w * .6), first = 20 - w, gap = 12 - d * 4;
+  let at = first;
+  for (let i = 0; i < n; i++) {
+    const type = r <= 3 ? (i % 3 === 2 ? pick1(puffs) : pick1(own)) : pick1([...own, ...own, ...(older.length ? older : own), ...puffs]);
+    waves.push([Math.round(at), type, 1 + (rnd() < d * .5 ? 1 : 0)]); at += gap * (.8 + rnd() * .4);
+  }
+  if (r >= 4) waves.push([Math.round(at + 10), pick1(own), 2 + Math.floor(d * 2), 1], [Math.round(at + 12), pick1(older.length ? older : puffs), 1 + Math.floor(d * 2)]);
+  if (r === ROUNDS) waves.push([Math.round(at + 24), W.boss, 1, 1], [Math.round(at + 27), pick1(own), 2]);
+  return { w, r, name, team, tip, waves, hpMul: 1 + w * .07 + (r - 1) * .02 };
+}
+// What each world looks like: sky, hills, the ground tiles, the four signs and the gate. SKY draws the skyline.
+const THEMES = {
+  airport: { kind: 'airport', sky: ['#5fb4ea', '#b9e2fb', '#fff1d6'], hill: '#8fbfda', peaks: .18, ground: ['#cfd6dc', '#c3cad1', '#9fb4c8', '#94a9be'], tiles: true,
+             signs: [['登機', '#5ef2e0'], ['行李', '#ffd54a'], ['出口', '#7dff9a'], ['免稅', '#ff8fb1']], gate: '入境', gateC: '#2a6fb0' },
+  farm:    { kind: 'farm', sky: ['#7cc8f5', '#d4effd', '#fff3dc'], hill: '#5f9e5a', peaks: .42, ground: ['#8b5a3c', '#80533a', '#79b65a', '#70ad52'], grass: true, dots: '#e5333d',
+             signs: [['草莓', '#ff5d6c'], ['巧克力', '#e0a46a'], ['清境', '#7dff9a'], ['火鍋', '#ffb347']], gate: '大湖', gateC: '#c0392b' },
+  grass:   { kind: 'grass', sky: ['#8fd3ff', '#e0f5ff', '#ffffff'], hill: '#6fb45a', peaks: .34, ground: ['#7cc35d', '#74ba55', '#8fcf6a', '#86c763'], grass: true, dots: '#fff7e0',
+             signs: [['綿羊', '#ffffff'], ['草原', '#7dff9a'], ['騎馬', '#ffd54a'], ['雲端', '#9fe8ff']], gate: '清境', gateC: '#3d8a3a' },
+  pottery: { kind: 'pottery', sky: ['#f0a35e', '#ffd5a0', '#fff0d6'], hill: '#c98a5a', peaks: .22, ground: ['#b9a58a', '#ad9a80', '#c7b08f', '#bba586'],
+             signs: [['陶瓷', '#5ec2d8'], ['鶯歌', '#ffd54a'], ['小鴨', '#fff07a'], ['金棗', '#ff9d3c']], gate: '老街', gateC: '#8f4a2a' },
+  ranch:   { kind: 'ranch', sky: ['#7cc8f5', '#cdeeff', '#f4ffe0'], hill: '#7aa95a', peaks: .3, ground: ['#a88458', '#9c7a50', '#8fcf6a', '#86c763'], grass: true,
+             signs: [['水豚', '#e0a46a'], ['山羊', '#ffffff'], ['溫泉', '#ff8fb1'], ['羅東', '#ffd54a']], gate: '牧場', gateC: '#7a4a2c' },
+  market:  { kind: 'market', night: true, sky: ['#2e2a5a', '#7b4f8f', '#f19a6a'], hill: '#5a3f78', ground: ['#c96a4f', '#bf5f45', '#b9b2a6', '#aea698'],
+             signs: [['夜市', '#ff5d8f'], ['珍奶', '#5ef2e0'], ['雞排', '#ffd54a'], ['小吃', '#a98bff']], gate: '夜市', gateC: '#c0392b' },
+  home:    { kind: 'airport', night: true, sky: ['#3a2f66', '#c0628a', '#ffb36b'], hill: '#6a4a82', peaks: .18, ground: ['#c96a4f', '#bf5f45', '#9fb4c8', '#94a9be'],
+             signs: [['回家', '#ffd54a'], ['再見', '#ff8fb1'], ['台灣', '#5ef2e0'], ['謝謝', '#7dff9a']], gate: '機場', gateC: '#8e5aa8' },
+};
+const SKY = {
+  airport(x, W, gy, cell, gx) {   // terminal, control tower and a plane taking off
+    x.fillStyle = '#e8eef3'; x.fillRect(W * .25, gy - cell * .42, W * .45, cell * .42);
+    x.fillStyle = '#7fb3d9'; for (let i = 0; i < 14; i++) x.fillRect(W * .26 + i * W * .032, gy - cell * .34, W * .022, cell * .16);
+    x.fillStyle = '#d0d8e0'; x.beginPath(); x.ellipse(W * .475, gy - cell * .42, W * .23, cell * .14, 0, Math.PI, 0); x.fill();
+    x.fillStyle = '#f2f4f6'; x.fillRect(W * .8, gy - cell * .85, cell * .14, cell * .85); x.fillStyle = '#4c7da6'; x.fillRect(W * .8 - cell * .08, gy - cell * .98, cell * .3, cell * .16);
+    x.save(); x.translate(W * .62, gy * .38); x.rotate(-.18); x.fillStyle = '#ffffff';
+    x.beginPath(); x.ellipse(0, 0, cell * .42, cell * .07, 0, 0, 7); x.fill();
+    x.beginPath(); x.moveTo(-cell * .05, 0); x.lineTo(-cell * .22, cell * .2); x.lineTo(-cell * .1, cell * .2); x.lineTo(cell * .1, 0); x.fill();
+    x.beginPath(); x.moveTo(-cell * .32, 0); x.lineTo(-cell * .42, -cell * .16); x.lineTo(-cell * .34, -cell * .16); x.lineTo(-cell * .22, 0); x.fill();
+    x.fillStyle = '#1f8a8a'; x.fillRect(-cell * .3, -cell * .015, cell * .62, cell * .03); x.restore();
+  },
+  farm(x, W, gy, cell) {   // greenhouses and strawberry rows on the hills
+    for (let i = 0; i < 3; i++) { const hx = W * (.3 + i * .22), hw = cell * .9; x.fillStyle = 'rgba(235,248,255,.85)'; x.beginPath(); x.ellipse(hx, gy, hw / 2, cell * .4, 0, Math.PI, 0); x.fill();
+      x.strokeStyle = 'rgba(120,150,170,.6)'; x.lineWidth = 1.5; for (let k = 1; k < 5; k++) { x.beginPath(); x.moveTo(hx - hw / 2 + k * hw / 5, gy); x.lineTo(hx - hw / 2 + k * hw / 5, gy - cell * .38 * Math.sin(k / 5 * Math.PI)); x.stroke(); } }
+    x.fillStyle = '#e5333d'; for (let i = 0; i < 30; i++) { x.beginPath(); x.arc((i * 61.7) % W, gy - cell * .06 - (i % 3) * 3, 2.6, 0, 7); x.fill(); }
+  },
+  grass(x, W, gy, cell) {   // fluffy sheep on a second green hill, and a fence
+    x.fillStyle = '#8fd06e'; x.beginPath(); x.moveTo(0, gy); for (let i = 0; i <= 10; i++) x.lineTo(i * W / 10, gy - cell * (.16 + .1 * Math.sin(i * 1.3))); x.lineTo(W, gy); x.fill();
+    for (let i = 0; i < 9; i++) { const sx = W * (.08 + i * .105), sy = gy - cell * (.12 + .06 * Math.sin(i * 1.3)); x.fillStyle = '#fff';
+      for (let k = 0; k < 4; k++) { x.beginPath(); x.arc(sx + (k - 1.5) * cell * .05, sy - (k % 2) * cell * .03, cell * .05, 0, 7); x.fill(); } x.fillStyle = '#3b3340'; x.beginPath(); x.arc(sx - cell * .11, sy, cell * .03, 0, 7); x.fill(); }
+    x.strokeStyle = '#9b6b3f'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, gy - cell * .05); x.lineTo(W, gy - cell * .05); x.stroke();
+    for (let i = 0; i < W; i += cell * .4) { x.beginPath(); x.moveTo(i, gy); x.lineTo(i, gy - cell * .12); x.stroke(); }
+  },
+  pottery(x, W, gy, cell) {   // brick kiln chimneys with smoke, and big pots
+    for (let i = 0; i < 4; i++) { const cx = W * (.2 + i * .2), ch = cell * (.55 + (i % 2) * .2); x.fillStyle = '#a0522d'; x.fillRect(cx - cell * .07, gy - ch, cell * .14, ch);
+      x.fillStyle = 'rgba(255,255,255,.55)'; for (let k = 0; k < 3; k++) { x.beginPath(); x.arc(cx + k * cell * .08, gy - ch - cell * (.08 + k * .1), cell * (.06 + k * .03), 0, 7); x.fill(); } }
+    [['#3f7cc0', .1], ['#e3d3b4', .5], ['#3f7cc0', .9]].forEach(([c, f]) => { x.fillStyle = c; x.beginPath(); x.ellipse(W * f, gy - cell * .14, cell * .12, cell * .15, 0, 0, 7); x.fill(); x.fillRect(W * f - cell * .05, gy - cell * .34, cell * .1, cell * .08); });
+  },
+  ranch(x, W, gy, cell) {   // a red barn, a fence and steamy hot springs
+    const bx = W * .62; x.fillStyle = '#c0392b'; x.fillRect(bx, gy - cell * .5, cell * .8, cell * .5); x.fillStyle = '#8f2a20'; x.beginPath(); x.moveTo(bx - cell * .06, gy - cell * .5); x.lineTo(bx + cell * .4, gy - cell * .82); x.lineTo(bx + cell * .86, gy - cell * .5); x.fill();
+    x.fillStyle = '#fff'; x.fillRect(bx + cell * .3, gy - cell * .3, cell * .2, cell * .3);
+    x.fillStyle = '#7fd0e8'; x.beginPath(); x.ellipse(W * .3, gy - cell * .05, cell * .5, cell * .08, 0, 0, 7); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.6)'; for (let k = 0; k < 4; k++) { x.beginPath(); x.arc(W * .22 + k * cell * .16, gy - cell * (.2 + (k % 2) * .1), cell * .07, 0, 7); x.fill(); }
+    x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, gy - cell * .08); x.lineTo(W, gy - cell * .08); x.stroke();
+  },
+};
+const key = (w, r) => `${w + 1}-${r}`;
+const worldOpen = async w => w === 0 || taipeiDate() >= WORLDS[w].day.date || ((await DB.kget('guard-open')) || 0) > w;
 
 const pips = (n, of = 5) => '●'.repeat(n) + `<span class="off">${'●'.repeat(of - n)}</span>`;
 function teamCard(k, locked) {
@@ -52,25 +135,51 @@ function puffCard(k) {
   const pic = p.zombie ? `<img class="anim-z" src="${Zombies.card(k)}" alt="">` : `<img class="anim-${p.icon}" src="${ICON(p.icon)}" alt="">`;
   return `<div class="g-card enemy">${pic}<b>${p.name}</b><span class="skill">${p.boss ? (p.zombie ? '👑 Boss' : '🌀 Boss') : p.zombie ? '🧟 Zombie' : '🌧️ Puff'}</span><p>${p.desc}</p></div>`;
 }
-const loadSave = async () => (await DB.kget('guard')) || { beaten: 0, stars: {} };
+const loadSave = async () => (await DB.kget('guard7')) || { stars: {} };
+const done = (save, w) => [...Array(ROUNDS)].filter((_, i) => save.stars[key(w, i + 1)]).length;
 
-routes.guard = async n => {
+routes.guard = async (w, r) => {
   const save = await loadSave();
-  if (n && LEVELS[n - 1] && n <= save.beaten + 1) return play(n, save);
-  const have = LEVELS[Math.min(save.beaten, LEVELS.length - 1)].team;
+  if (w && r && WORLDS[w - 1] && await worldOpen(w - 1) && (+r === 1 || save.stars[key(w - 1, +r - 1)])) return play(makeRound(w - 1, +r), save);
+  if (w && WORLDS[w - 1]) return worldMenu(w - 1, save);
+  const open = await Promise.all(WORLDS.map((_, i) => worldOpen(i)));
+  const allGi = Math.max(1, ...Object.keys(save.stars).map(k => { const [a, b] = k.split('-').map(Number); return (a - 1) * ROUNDS + b + 1; }));
+  const have = ['lantern', 'tea', ...Object.keys(NEW_HELPER).filter(k => allGi >= NEW_HELPER[k])];
   app.innerHTML = `<div class="screen guard-menu">
-    ${bar('🏮 Night Market Guard', "Keep the rain puffs and street zombies away from Bao's snack stall!", '#/')}
-    <div class="g-levels">${LEVELS.map((L, i) => {
-      const open = i <= save.beaten, st = save.stars[i + 1] || 0;
-      return `<button class="g-level ${open ? '' : 'locked'}" ${open ? `data-go="#/guard/${i + 1}"` : 'data-lock'}><b>${open ? i + 1 : '🔒'}</b><span>${L.name}</span><em>${st ? '⭐'.repeat(st) : ''}</em></button>`;
+    ${bar('🏮 Zombie Guard', "Keep the zombies away from Bao's snack stall! A new world opens every day of our trip.", '#/')}
+    <div class="g-worlds">${WORLDS.map((W, i) => {
+      const n = done(save, i);
+      return `<button class="g-world ${open[i] ? '' : 'locked'}" style="--c:${W.day.c};--d:${i * .07}s" ${open[i] ? `data-go="#/guard/${i + 1}"` : `data-lock="${i}"`}>
+        <img class="anim-z" src="${Zombies.card(W.boss)}" alt=""><b>${open[i] ? W.emoji : '🔒'} ${W.name}</b>
+        <span>${open[i] ? `${n}/${ROUNDS} ${n === ROUNDS ? '🏆' : '⭐'}` : 'Opens ' + W.day.wd}</span><i style="width:${n * 10}%"></i></button>`;
     }).join('')}</div>
     <h2 class="g-h">Meet the snack team</h2>
     <div class="g-team">${Object.keys(HELPERS).map(k => teamCard(k, !have.includes(k))).join('')}</div>
     <h2 class="g-h">Watch out for…</h2>
     <div class="g-team">${Object.keys(ENEMIES).map(puffCard).join('')}</div>
   </div>`;
-  $$('[data-lock]').forEach(b => b.onclick = () => toast('Win the level before to open this one! 🔒'));
+  $$('[data-lock]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.lock; toast(`${WORLDS[i].name} opens on ${WORLDS[i].day.wd}, when we get there! 🔒`);
+    if (await parentGate()) { await DB.kset('guard-open', Math.max(i + 1, (await DB.kget('guard-open')) || 0)); toast('Opened early 🔓'); go('#/guard'); }
+  });
+  if (open[0] && !done(save, 0)) Hint.show([{ at: '.g-world', label: 'Start here!' }], { key: 'g-world', wait: 900 });
 };
+function worldMenu(w, save) {
+  const W = WORLDS[w];
+  app.innerHTML = `<div class="screen guard-menu">
+    ${bar(`${W.emoji} ${W.name}`, `Day ${w + 1}: ${W.day.title}`, '#/guard')}
+    <div class="g-levels">${[...Array(ROUNDS)].map((_, i) => {
+      const r = i + 1, open = r === 1 || save.stars[key(w, r - 1)], st = save.stars[key(w, r)] || 0, R = makeRound(w, r);
+      return `<button class="g-level ${open ? '' : 'locked'} ${r === ROUNDS ? 'boss' : ''}" ${open ? `data-go="#/guard/${w + 1}/${r}"` : 'data-lock'}>
+        <b>${open ? (r === ROUNDS ? '👑' : r) : '🔒'}</b><span>${R.name}</span><em>${st ? '⭐'.repeat(st) : ''}</em></button>`;
+    }).join('')}</div>
+    <h2 class="g-h">Zombies in this world</h2>
+    <div class="g-team">${[...new Set([...W.zombies.slice(0, 4), W.boss])].map(puffCard).join('')}</div>
+  </div>`;
+  $$('[data-lock]').forEach(b => b.onclick = () => toast('Win the round before to open this one! 🔒'));
+  const next = [...Array(ROUNDS)].findIndex((_, i) => !save.stars[key(w, i + 1)]);
+  if (next >= 0) Hint.show([{ at: `.g-level:nth-child(${next + 1})`, label: 'Play!' }], { key: 'g-round', wait: 900, loops: 1 });
+}
 
 // SVG pictures drawn once into little canvases, so the game draws them fast on an iPad
 const sprCache = {};
@@ -83,13 +192,13 @@ function raster(src, px = 240) {
 const easeBack = x => 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2);
 const RAINBOW = ['#e5533d', '#f28c28', '#f2b632', '#4f9a4f', '#4f9fd6', '#8e5aa8', '#d9577f'];
 
-async function play(n, save) {
-  const L = LEVELS[n - 1];
+async function play(L, save) {
+  const WD = WORLDS[L.w], TH = THEMES[WD.theme], lvl = L.r === ROUNDS ? `👑 ${L.name}` : `Round ${L.r}: ${L.name}`;
   app.innerHTML = `<div class="screen guard">
-    ${bar(`Level ${n}: ${L.name}`, 'Night Market Guard', '#/guard')}
+    ${bar(lvl, `${WD.emoji} ${WD.name}`, `#/guard/${L.w + 1}`)}
     <div class="g-hud">
       <div class="g-glow" id="g-glow"><span>✨</span><b>${START_GLOW}</b></div>
-      <div class="g-cards">${L.team.map(k => `<button class="g-seed" data-k="${k}" data-quiet aria-label="${HELPERS[k].name}, ${HELPERS[k].cost} glow"><img src="${ICON(HELPERS[k].icon)}" alt=""><b>✨${HELPERS[k].cost}</b><i class="cd"></i></button>`).join('')}</div>
+      <div class="g-cards">${L.team.map(k => `<button class="g-seed" data-k="${k}" data-quiet aria-label="${HELPERS[k].name}, ${HELPERS[k].cost} glow"><img src="${ICON(HELPERS[k].icon)}" alt=""><b>✨${HELPERS[k].cost}</b><i class="cd"></i></button>`).join('')}<button class="g-shovel" id="g-shovel" data-quiet aria-label="Shovel: take a helper away"><span>🪏</span><b>Remove</b></button></div>
       <div class="g-lives" id="g-lives" aria-label="Lives"></div>
       <button class="g-pause" id="g-pause" data-quiet aria-label="Pause">⏸️</button>
     </div>
@@ -110,6 +219,7 @@ async function play(n, save) {
               grid: Array.from({ length: ROWS }, () => Array(COLS).fill(null)), helpers: [], puffs: [], shots: [], glows: [], fx: [], zaps: [], decals: [],
               queue: [], total: 0, skyT: 7, cd: {}, lastSnd: {} };
   L.waves.forEach(([at, type, count = 1, big = 0]) => { for (let i = 0; i < count; i++) S.queue.push({ at: at + i * .9, type, big: big && !i }); });
+  const hpMul = L.hpMul || 1;
   S.queue.sort((a, b) => a.at - b.at); S.total = S.queue.length;
   const snd = (k, gap = .12) => { if (S.t - (S.lastSnd[k] || -9) >= gap) { S.lastSnd[k] = S.t; Sound.play(k); } };
 
@@ -133,13 +243,16 @@ async function play(n, save) {
     const c = document.createElement('canvas'); c.width = W * dpr; c.height = H * dpr;
     const x = c.getContext('2d'); x.scale(dpr, dpr);
     // dusk sky with the mountains and Taipei's skyline
-    let gr = x.createLinearGradient(0, 0, 0, gy); gr.addColorStop(0, '#2e2a5a'); gr.addColorStop(.65, '#7b4f8f'); gr.addColorStop(1, '#f19a6a');
+    let gr = x.createLinearGradient(0, 0, 0, gy); TH.sky.forEach((c, i) => gr.addColorStop([0, .65, 1][i], c));
     x.fillStyle = gr; x.fillRect(0, 0, W, gy + 2);
-    x.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 26; i++) { const sx = (i * 137.5) % W, sy = (i * 53) % (gy * .45); x.fillRect(sx, sy, 1.6, 1.6); }
-    x.fillStyle = '#fff4c8'; x.beginPath(); x.arc(W * .14, gy * .3, cell * .17, 0, 7); x.fill();                       // moon
-    x.fillStyle = '#5a3f78'; x.beginPath(); x.moveTo(0, gy);                                                             // mountains
-    for (let i = 0; i <= 12; i++) x.lineTo(i * W / 12, gy - cell * (.28 + .18 * Math.abs(Math.sin(i * 1.7))));
+    if (TH.night) { x.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 26; i++) { const sx = (i * 137.5) % W, sy = (i * 53) % (gy * .45); x.fillRect(sx, sy, 1.6, 1.6); }
+      x.fillStyle = '#fff4c8'; x.beginPath(); x.arc(W * .14, gy * .3, cell * .17, 0, 7); x.fill(); }                    // moon
+    else { x.fillStyle = '#fff6c0'; x.beginPath(); x.arc(W * .12, gy * .3, cell * .16, 0, 7); x.fill();                    // sun and clouds
+      x.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 4; i++) { const cx2 = W * (.3 + i * .2), cy2 = gy * (.2 + (i % 2) * .12); for (let k = 0; k < 3; k++) { x.beginPath(); x.arc(cx2 + k * cell * .13, cy2 - (k === 1 ? cell * .05 : 0), cell * .09, 0, 7); x.fill(); } } }
+    x.fillStyle = TH.hill; x.beginPath(); x.moveTo(0, gy);                                                               // mountains
+    for (let i = 0; i <= 12; i++) x.lineTo(i * W / 12, gy - cell * (TH.peaks || .28) * (1 + .65 * Math.abs(Math.sin(i * 1.7))));
     x.lineTo(W, gy); x.fill();
+    if (TH.kind !== 'market') { SKY[TH.kind](x, W, gy, cell, gx); } else {
     x.fillStyle = '#3b2c5c';                                                                                              // city blocks
     for (let i = 0, bx = 0; bx < W; i++) { const bw = cell * (.28 + (i * 37 % 10) / 30), bh = cell * (.18 + (i * 53 % 10) / 28); x.fillRect(bx, gy - bh, bw - 2, bh); bx += bw; }
     x.fillStyle = 'rgba(255,214,110,.7)';                                                                                 // lit windows
@@ -149,8 +262,9 @@ async function play(n, save) {
     for (let i = 0; i < 8; i++) { const y0 = base - th * .18 - i * th * .085; x.beginPath(); x.moveTo(tx - tw * .55, y0); x.lineTo(tx + tw * .55, y0); x.lineTo(tx + tw * .45, y0 - th * .085); x.lineTo(tx - tw * .45, y0 - th * .085); x.fill(); }
     x.fillRect(tx - tw * .6, base - th * .18, tw * 1.2, th * .18); x.fillRect(tx - 1.5, base - th - cell * .12, 3, cell * .2);
     x.fillStyle = 'rgba(159,232,255,.8)'; for (let i = 0; i < 8; i++) x.fillRect(tx - 1, base - th * .2 - i * th * .085, 2, 2);
+    }
     // neon snack signs above the stalls
-    [['夜市', '#ff5d8f', .1], ['珍奶', '#5ef2e0', .34], ['雞排', '#ffd54a', .6], ['小吃', '#a98bff', .83]].forEach(([t, col, f], i) => {
+    TH.signs.map(([t, col], i) => [t, col, [.1, .34, .6, .83][i]]).forEach(([t, col, f], i) => {
       const sx = gx + COLS * cell * f, sw = cell * .78, sh = cell * .34, sy = gy - sh - cell * .2 - (i % 2) * cell * .08;
       x.fillStyle = 'rgba(30,20,50,.85)'; roundRect(x, sx - sw / 2, sy, sw, sh, 8); x.fill();
       x.strokeStyle = col; x.lineWidth = 2.5; x.shadowColor = col; x.shadowBlur = 10; roundRect(x, sx - sw / 2 + 3, sy + 3, sw - 6, sh - 6, 6); x.stroke();
@@ -160,19 +274,21 @@ async function play(n, save) {
     // the street: red-brick arcade paving, a grey tile path every other row, a little gutter between rows
     for (let r = 0; r < ROWS; r++) for (let c2 = 0; c2 < COLS; c2++) {
       const X = gx + c2 * cell, Y = gy + r * cell, red = r % 2 === 0;
-      x.fillStyle = red ? ((r + c2) % 2 ? '#c96a4f' : '#bf5f45') : ((r + c2) % 2 ? '#b9b2a6' : '#aea698');
+      x.fillStyle = TH.ground[(red ? 0 : 2) + (r + c2) % 2];
       x.fillRect(X, Y, cell, cell);
       x.strokeStyle = red ? 'rgba(120,40,25,.35)' : 'rgba(80,70,60,.25)'; x.lineWidth = 1;
-      if (red) { for (let k = 1; k < 4; k++) { x.beginPath(); x.moveTo(X, Y + k * cell / 4); x.lineTo(X + cell, Y + k * cell / 4); x.stroke(); }
+      if (TH.grass) { x.strokeStyle = 'rgba(40,90,30,.35)'; for (let k = 0; k < 6; k++) { const bx = X + ((k * 37 + r * 13 + c2 * 29) % 90) / 100 * cell, by = Y + ((k * 53 + c2 * 17) % 80) / 100 * cell + cell * .12; x.beginPath(); x.moveTo(bx, by); x.lineTo(bx - 2, by - 6); x.moveTo(bx, by); x.lineTo(bx + 2, by - 7); x.stroke(); }
+        if (!red && TH.dots) { x.fillStyle = TH.dots; for (let k = 0; k < 3; k++) { x.beginPath(); x.arc(X + cell * (.2 + k * .3), Y + cell * (.3 + (k % 2) * .4), cell * .05, 0, 7); x.fill(); } } }
+      else if (red && !TH.tiles) { for (let k = 1; k < 4; k++) { x.beginPath(); x.moveTo(X, Y + k * cell / 4); x.lineTo(X + cell, Y + k * cell / 4); x.stroke(); }
                  for (let k = 0; k < 4; k++) { const off = k % 2 ? cell / 4 : 0; for (let m = 0; m < 2; m++) { const bx = X + off + m * cell / 2; x.beginPath(); x.moveTo(bx, Y + k * cell / 4); x.lineTo(bx, Y + (k + 1) * cell / 4); x.stroke(); } } }
       else { x.beginPath(); x.moveTo(X + cell / 2, Y); x.lineTo(X + cell / 2, Y + cell); x.moveTo(X, Y + cell / 2); x.lineTo(X + cell, Y + cell / 2); x.stroke(); }
       x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(X + 2, Y + 2, cell - 4, 3);
     }
     x.fillStyle = 'rgba(40,25,30,.35)'; for (let r = 1; r < ROWS; r++) x.fillRect(gx, gy + r * cell - 1.5, COLS * cell, 3);
     // the red 夜市 gate where the puffs come in
-    const gxr = W - cell * .1; x.fillStyle = '#c0392b'; x.fillRect(gxr - cell * .1, gy - cell * .55, cell * .14, ROWS * cell + cell * .55);
-    x.fillStyle = '#e04a3a'; roundRect(x, gxr - cell * .55, gy - cell * .68, cell * .6, cell * .3, 6); x.fill();
-    x.fillStyle = '#ffd54a'; x.font = `700 ${cell * .18}px "PingFang TC","Heiti TC",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('夜市', gxr - cell * .25, gy - cell * .53);
+    const gxr = W - cell * .1; x.fillStyle = TH.gateC; x.fillRect(gxr - cell * .1, gy - cell * .55, cell * .14, ROWS * cell + cell * .55);
+    x.fillStyle = TH.gateC; roundRect(x, gxr - cell * .55, gy - cell * .68, cell * .6, cell * .3, 6); x.fill();
+    x.fillStyle = '#ffd54a'; x.font = `700 ${cell * .18}px "PingFang TC","Heiti TC",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(TH.gate, gxr - cell * .25, gy - cell * .53);
     // Bao's snack stall: striped awning, wooden counter, sign
     const sw = gx - cell * .06;
     x.fillStyle = '#7a4a2c'; x.fillRect(0, gy, sw, ROWS * cell);
@@ -187,22 +303,61 @@ async function play(n, save) {
   /* ---------- the HUD ---------- */
   const glowEl = $('#g-glow b');
   const updGlow = () => { glowEl.textContent = S.glow; };
-  const updLives = () => { $('#g-lives').textContent = '❤️'.repeat(Math.max(0, S.lives)) + '🤍'.repeat(3 - Math.max(0, S.lives)); };
+  const updLives = () => { $('#g-lives').textContent = '❤️'.repeat(Math.max(0, Math.min(3, S.lives))) + '🤍'.repeat(Math.max(0, 3 - S.lives)); };
   updLives();
   function updCards() {
     $$('.g-seed').forEach(b => {
       const k = b.dataset.k, D = HELPERS[k], cd = S.cd[k] || 0;
       b.classList.toggle('poor', S.glow < D.cost); b.classList.toggle('sel', S.sel === k);
+      $('#g-shovel').classList.toggle('sel', S.sel === 'shovel');
       b.querySelector('.cd').style.height = (cd / D.recharge * 100) + '%';
     });
     $('#g-prog').style.width = ((S.total - S.queue.length) / S.total * 100) + '%';
   }
   $$('.g-seed').forEach(b => b.onclick = () => {
+    if (justDragged) return;
     const k = b.dataset.k, D = HELPERS[k];
     if (S.cd[k]) { Sound.play('boop'); return toast(`${D.name} is getting ready…`, 1200); }
     if (S.glow < D.cost) { Sound.play('boop'); return toast(`You need ✨${D.cost} glow`, 1400); }
     S.sel = S.sel === k ? null : k; Sound.play(S.sel ? 'pop' : 'boop'); updCards();
   });
+  $('#g-shovel').onclick = () => { if (justDragged) return; S.sel = S.sel === 'shovel' ? null : 'shovel'; Sound.play(S.sel ? 'pop' : 'boop'); updCards(); if (S.sel) toast('Tap a helper to take it away', 1400); };
+
+  /* ---------- drag a card (or the shovel) onto the street; tapping the card and then the street works too ---------- */
+  const ghost = document.createElement('div'); ghost.className = 'g-ghost'; ghost.hidden = true; document.body.append(ghost);
+  let drag = null, justDragged = false;
+  function startDrag(e, k) {
+    if (!S.run || S.paused || S.over || drag) return;
+    if (k !== 'shovel' && (S.cd[k] || S.glow < HELPERS[k].cost)) return;   // the tap explains why it can't go yet
+    drag = { k, id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+    ghost.innerHTML = k === 'shovel' ? '<span>🪏</span>' : `<img src="${ICON(HELPERS[k].icon)}" alt="">`;
+  }
+  $$('.g-seed').forEach(b => b.addEventListener('pointerdown', e => startDrag(e, b.dataset.k)));
+  $('#g-shovel').addEventListener('pointerdown', e => startDrag(e, 'shovel'));
+  const onMove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 10) return;
+    if (!drag.moved) { drag.moved = true; S.sel = drag.k; Sound.play('pop'); updCards(); Hint.stop(); }
+    ghost.hidden = false; ghost.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
+    const [, , r, c] = cellAt(e); S.hover = [r, c];
+  };
+  const onUp = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null; ghost.hidden = true;
+    if (!d.moved) return;   // just a tap: the click handler takes it from here
+    justDragged = true; setTimeout(() => justDragged = false, 80);
+    const [, , r, c] = cellAt(e), on = r >= 0 && r < ROWS && c >= 0 && c < COLS;
+    if (on && d.k === 'shovel') { const h = S.grid[r][c]; if (h) dig(h); else Sound.play('boop'); }
+    else if (on && !S.grid[r][c] && S.run && !S.over) place(d.k, r, c);
+    else Sound.play('boop');
+    S.sel = null; updCards();
+  };
+  addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
+  function dig(h) {   // the shovel takes a helper away and gives back half its glow
+    h.dead = true; S.grid[h.r][h.c] = null; S.helpers = S.helpers.filter(x => x !== h);
+    S.glow += Math.floor(HELPERS[h.k].cost / 2); updGlow(); Sound.play('pop');
+    for (let i = 0; i < 10; i++) S.fx.push({ kind: 'dot', x: h.c + .5, y: h.r + .8, vx: (Math.random() - .5) * 2, vy: -Math.random() * 1.6, life: .5, max: .5, col: '#a8693f', s: .05 });
+  }
   function banner(t) { const b = $('#g-banner'); b.textContent = t; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
   /* ---------- things in the game ---------- */
@@ -212,10 +367,11 @@ async function play(n, save) {
     const a = glowEl.getBoundingClientRect(), b = cv.getBoundingClientRect(); o.tx = a.left + a.width / 2 - b.left; o.ty2 = a.top + a.height / 2 - b.top;
     Sound.play('drop', 1.2);
   }
-  function spawnPuff(type) {
+  function spawnPuff(type, at) {
     const D = ENEMIES[type], used = S.puffs.filter(p => p.x > COLS - 1).map(p => p.r);
-    const free = [...Array(ROWS).keys()].filter(r => !used.includes(r)), r = pick(free.length ? free : [...Array(ROWS).keys()]);
-    S.puffs.push({ type, D, r, x: COLS + .55, hp: D.hp, max: D.hp, shield: D.shield || 0, age: 0, seed: Math.random() * 9, hitT: 0, slowT: 0, drip: 0, bite: null });
+    const free = [...Array(ROWS).keys()].filter(r => !used.includes(r)), r = at ? at.r : pick(free.length ? free : [...Array(ROWS).keys()]);
+    const hp = Math.round(D.hp * hpMul);
+    S.puffs.push({ type, D, r, x: at ? at.x : COLS + .55, hp, max: hp, shield: D.shield || 0, age: 0, seed: Math.random() * 9, hitT: 0, slowT: 0, drip: 0, bite: null, sumT: D.summon ? D.summon[1] * .6 : 0, hopT: 0 });
   }
   function place(k, r, c) {
     const D = HELPERS[k];
@@ -260,7 +416,7 @@ async function play(n, save) {
     S.t += dt; S.shake = Math.max(0, S.shake - dt);
     while (S.queue.length && S.queue[0].at <= S.t) {
       const q = S.queue.shift();
-      if (q.big) { banner(q.type === 'typhoon' ? '🌀 The Tiny Typhoon is coming!' : q.type === 'grumble' ? '👑 Big Grumble is coming!' : ENEMIES[q.type].zombie ? '🧟 A big wave of zombies!' : '🌧️ A big wave of puffs!'); Sound.play('chime'); }
+      if (q.big) { banner(ENEMIES[q.type].boss ? `👑 ${ENEMIES[q.type].name} is coming!` : ENEMIES[q.type].zombie ? '🧟 A big wave of zombies!' : '🌧️ A big wave of puffs!'); Sound.play('chime'); }
       spawnPuff(q.type);
     }
     S.skyT -= dt; if (S.skyT <= 0) { S.skyT = 11; addGlow(.5 + Math.random() * (COLS - 1), -.3, .7 + Math.random() * (ROWS - 1.2), 25, true); }
@@ -286,7 +442,16 @@ async function play(n, save) {
       if (p.dead) continue;
       p.age += dt; p.hitT = Math.max(0, p.hitT - dt); p.slowT = Math.max(0, p.slowT - dt);
       const slow = p.slowT ? .5 : 1;
+      if (p.D.summon && p.x < COLS - .4 && (p.sumT -= dt) <= 0) {   // bosses call their friends
+        p.sumT = p.D.summon[1]; const kinds = p.D.summon[0] === '*' ? WD.zombies : [p.D.summon[0]];
+        const r2 = Math.max(0, Math.min(ROWS - 1, p.r + pick([-1, 0, 1])));
+        spawnPuff(pick(kinds), { r: r2, x: p.x + .4 }); snd('pop', .3);
+        for (let i = 0; i < 10; i++) S.fx.push({ kind: 'dot', x: p.x + .4, y: r2 + .6, vx: (Math.random() - .5) * 2, vy: -Math.random() * 2, life: .5, max: .5, col: '#e6d3b0', s: .05 });
+      }
+      if (p.D.heal && !p.bite && p.hp < p.max) p.hp = Math.min(p.max, p.hp + p.D.heal * dt);
+      if (p.hopT > 0) { p.hopT -= dt; p.x -= 1.5 / .7 * dt; continue; }   // mid-jump over a helper
       const h = S.helpers.find(h => !h.dead && h.r === p.r && p.x - (h.c + .5) > .15 && p.x - (h.c + .5) < .72);
+      if (h && p.D.hop && !p.hopped) { p.hopped = true; p.hopT = .7; snd('pop', .3); continue; }
       p.bite = h || null;
       if (h) {
         h.hp -= p.D.bite * dt * slow; h.hurt = .15; p.drip -= dt;
@@ -424,7 +589,7 @@ async function play(n, save) {
   }
   function drawZombie(p) {
     const D = p.D, s = cell * 1.08 * D.size;
-    Zombies.draw(g, p.type, X(p.x), Y(p.r + .94), s, { t: p.age + p.seed, walk: !p.bite, bite: !!p.bite, flash: p.hitT > 0, cold: p.slowT > 0, gearOn: p.shield > 0, gearHp: D.shield ? p.shield / D.shield : 1 });
+    Zombies.draw(g, p.type, X(p.x), Y(p.r + .94) - (p.hopT > 0 ? Math.sin((1 - p.hopT / .7) * Math.PI) * cell * .7 : 0), s, { t: p.age + p.seed, walk: !p.bite, bite: !!p.bite, flash: p.hitT > 0, cold: p.slowT > 0, gearOn: p.shield > 0, gearHp: D.shield ? p.shield / D.shield : 1 });
     if (p.hp < p.max) bar2(X(p.x), Y(p.r + .94) + 4, p.hp / p.max, D.boss ? '#8e5aa8' : '#4f9a4f');
   }
   function drawPuff(p) {
@@ -453,7 +618,8 @@ async function play(n, save) {
     g.drawImage(bg, 0, 0, W, H);
     S.decals.forEach(drawDecal);
     drawLanternString(); drawFamily(); drawBao();
-    if (S.sel && S.hover) { const [r, c] = S.hover; if (r >= 0 && r < ROWS && c >= 0 && c < COLS && !S.grid[r][c]) { g.fillStyle = 'rgba(255,230,140,.35)'; g.fillRect(X(c), Y(r), cell, cell); g.globalAlpha = .5; g.save(); g.translate(X(c + .5), Y(r + .5)); sprite(spr[HELPERS[S.sel].icon], cell * .8); g.restore(); g.globalAlpha = 1; } }
+    if (S.sel === 'shovel' && S.hover) { const [r, c] = S.hover; if (r >= 0 && r < ROWS && c >= 0 && c < COLS && S.grid[r][c]) { g.fillStyle = 'rgba(229,83,61,.35)'; g.fillRect(X(c), Y(r), cell, cell); } }
+    else if (S.sel && S.hover) { const [r, c] = S.hover; if (r >= 0 && r < ROWS && c >= 0 && c < COLS && !S.grid[r][c]) { g.fillStyle = 'rgba(255,230,140,.35)'; g.fillRect(X(c), Y(r), cell, cell); g.globalAlpha = .5; g.save(); g.translate(X(c + .5), Y(r + .5)); sprite(spr[HELPERS[S.sel].icon], cell * .8); g.restore(); g.globalAlpha = 1; } }
     for (let r = 0; r < ROWS; r++) { S.helpers.filter(h => h.r === r).forEach(drawHelper); S.puffs.filter(p => p.r === r).sort((a, b) => b.x - a.x).forEach(drawPuff); }
     for (const s of S.shots) {
       const cx = X(s.x), cy = Y(s.r + .42);
@@ -495,7 +661,8 @@ async function play(n, save) {
     for (const o of S.glows) if (!o.fly && Math.hypot(mx - X(o.x), my - Y(o.y)) < cell * .55) return collect(o);
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
     const h = S.grid[r][c];
-    if (!S.sel) { if (h) toast(`${HELPERS[h.k].name}: ${HELPERS[h.k].skill}`, 1400); else { Sound.play('boop'); toast('Tap a helper card first! 👆', 1400); } return; }
+    if (S.sel === 'shovel') { if (h) dig(h); else Sound.play('boop'); S.sel = null; updCards(); return; }
+    if (!S.sel) { if (h) toast(`${HELPERS[h.k].name}: ${HELPERS[h.k].skill}`, 1400); else { Sound.play('boop'); toast('Drag a helper card here! 👆', 1400); } return; }
     if (h) return Sound.play('boop');
     place(S.sel, r, c);
   });
@@ -504,7 +671,7 @@ async function play(n, save) {
   function panel(html) { over.innerHTML = `<div class="g-panel">${html}</div>`; over.hidden = false; }
   function startPanel() {
     const story = famIn.length ? `<div class="g-fam">${famIn.map(m => `<img src="${m.url}" alt="${esc(m.label)}">`).join('')}</div><p class="g-story">Street zombies are chasing ${esc(Family.names(famIn))} to Bao's snack stall! Keep everyone safe!</p>` : '';
-    panel(`${story || baoFig('wave')}<h2>Level ${n}: ${L.name}</h2><p>${L.tip}</p>
+    panel(`${story || baoFig('wave')}<h2>${lvl}</h2><p>${L.tip}</p>
       <div class="row"><button class="btn teal" id="g-go">▶️ Start!</button></div>
       <div class="g-team">${L.team.map(k => teamCard(k, false)).join('')}</div>`);
     $('#g-go').onclick = () => { over.hidden = true; S.run = true; Voice.say((famIn.length ? `The zombies are chasing ${Family.names(famIn)}! ` : '') + L.tip); };
@@ -512,26 +679,28 @@ async function play(n, save) {
   $('#g-pause').onclick = () => {
     if (!S.run || S.over) return;
     S.paused = true; Sound.play('boop');
-    panel(`<h2>Paused</h2><p>The puffs are waiting…</p><div class="row"><button class="btn teal" id="g-res">▶️ Keep playing</button><button class="btn ghost" data-go="#/guard">🏮 Levels</button></div>`);
+    panel(`<h2>Paused</h2><p>The zombies are waiting…</p><div class="row"><button class="btn teal" id="g-res">▶️ Keep playing</button><button class="btn ghost" data-go="#/guard/${L.w + 1}">🏮 Rounds</button></div>`);
     $('#g-res').onclick = () => { over.hidden = true; S.paused = false; };
   };
   async function end(won) {
     if (S.over) return; S.over = true; S.run = false;
     if (won) {
-      const stars = Math.max(1, S.lives), fresh = n > save.beaten;
-      save.beaten = Math.max(save.beaten, n); save.stars[n] = Math.max(save.stars[n] || 0, stars); await DB.kset('guard', save);
-      const next = LEVELS[n], newbie = next && fresh ? next.team.find(k => !L.team.includes(k)) : null;
-      Sound.play('cheer'); confetti(['🏮', '✨', '🧋', '⭐', '🌈', '🍧']);
-      panel(`${baoFig('cheer')}<h2>Hooray! The snacks are safe!</h2><div class="stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
-        ${!next ? '<p>You beat every level. You are a Night Market Guard hero! 🏆</p>' : ''}
-        <div class="row">${next ? `<button class="btn teal" data-go="#/guard/${n + 1}">➡️ Next level</button>` : ''}<button class="btn ghost" data-go="#/guard">🏮 Levels</button></div>
+      const story0 = famIn.length ? `<div class="g-fam cheer">${famIn.map(m => `<img src="${m.url}" alt="">`).join('')}</div>` : '';
+      const stars = Math.max(1, Math.min(3, S.lives)), fresh = !save.stars[key(L.w, L.r)];
+      save.stars[key(L.w, L.r)] = Math.max(save.stars[key(L.w, L.r)] || 0, stars); await DB.kset('guard7', save);
+      const next = L.r < ROUNDS ? makeRound(L.w, L.r + 1) : null, newbie = next && fresh ? next.team.find(k => !L.team.includes(k)) : null;
+      const nextW = !next && WORLDS[L.w + 1], nextOpen = nextW && await worldOpen(L.w + 1);
+      Sound.play('cheer'); confetti(L.r === ROUNDS ? ['🏆', '👑', '✨', '⭐', '🎉'] : ['🏮', '✨', '🧋', '⭐', '🌈', '🍧']);
+      panel(`${story0}${baoFig('cheer')}<h2>${L.r === ROUNDS ? `You beat ${Zombies.TYPES[WD.boss].name}!` : 'Hooray! Everyone is safe!'}</h2><div class="stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+        ${!next ? (nextW ? `<p>${WD.name} is done! 🏆 ${nextOpen ? `${nextW.emoji} ${nextW.name} is ready!` : `${nextW.emoji} ${nextW.name} opens on ${nextW.day.wd}, when we get there.`}</p>` : '<p>You beat every world. You are a Zombie Guard hero! 🏆</p>') : ''}
+        <div class="row">${next ? `<button class="btn teal" data-go="#/guard/${L.w + 1}/${L.r + 1}">➡️ Next round</button>` : nextOpen ? `<button class="btn teal" data-go="#/guard/${L.w + 2}">➡️ Next world</button>` : ''}<button class="btn ghost" data-go="#/guard/${L.w + 1}">🏮 Rounds</button></div>
         ${newbie ? `<p style="margin-top:14px">A new helper joined the team!</p><div class="g-team" style="grid-template-columns:minmax(150px,240px);justify-content:center">${teamCard(newbie, false)}</div>` : ''}`);
       Voice.say(newbie ? `Hooray! ${HELPERS[newbie].name} joined the team!` : 'Hooray! You saved the snacks!');
     } else {
       Sound.play('aww');
-      panel(`${baoFig('sleepy')}<h2>Oh no, the snacks got wet!</h2><p>Let's try again. Lanterns first, then bubble teas!</p>
-        <div class="row"><button class="btn teal" id="g-again">🔁 Try again</button><button class="btn ghost" data-go="#/guard">🏮 Levels</button></div>`);
-      $('#g-again').onclick = () => go(`#/guard/${n}`);
+      panel(`${baoFig('sleepy')}<h2>Oh no, the zombies got to the stall!</h2><p>Let's try again. Lanterns first, then bubble teas!</p>
+        <div class="row"><button class="btn teal" id="g-again">🔁 Try again</button><button class="btn ghost" data-go="#/guard/${L.w + 1}">🏮 Rounds</button></div>`);
+      $('#g-again').onclick = () => go(`#/guard/${L.w + 1}/${L.r}`);
       Voice.say("Oh no! Let's try again!");
     }
   }
@@ -539,7 +708,7 @@ async function play(n, save) {
   /* ---------- coaching: the show-me hand points at what to do next ---------- */
   // First time on level 1: put down 2 lanterns and 2 bubble teas, and catch the first glows.
   // Later levels: put down the new helper once.
-  const before = n > 1 ? LEVELS[n - 2].team : [], fresh1 = n === 1 && !save.beaten;
+  const before = L.w + L.r > 1 ? (L.r > 1 ? makeRound(L.w, L.r - 1) : makeRound(L.w - 1, ROUNDS)).team : [], fresh1 = L.w + L.r === 1 && !Object.keys(save.stars).length;
   const goal = fresh1 ? { lantern: 2, tea: 2 } : Object.fromEntries(L.team.filter(k => !before.includes(k)).map(k => [k, 1]));
   let glowTips = fresh1 ? 3 : 0, coachT = 0;
   const SPOT = { lantern: 0, tea: 1, ice: 2, tower: 4, pot: 5 };
@@ -555,20 +724,23 @@ async function play(n, save) {
     const o = glowTips > 0 && S.glows.find(o => !o.fly && o.age > .6);
     if (o) return Hint.show([{ at: () => o.fly ? null : onScreen(o.x, o.y), label: 'Tap the glow!' }], { key: 'g-glow', wait: 200, loops: 2 });
     const k = !S.sel && Object.keys(goal).find(k => S.helpers.filter(h => h.k === k).length < goal[k] && !S.cd[k] && S.glow >= HELPERS[k].cost);
-    if (k) return Hint.show([{ at: `.g-seed[data-k="${k}"]`, label: `Tap ${HELPERS[k].name}` }], { key: 'g-card-' + k, wait: 600 });
+    if (k) { const rc = spot(k);
+      return Hint.show([rc ? { at: `.g-seed[data-k="${k}"]`, drag: () => onScreen(rc[1] + .5, rc[0] + .5), label: `Drag ${HELPERS[k].name} onto the street` } : { at: `.g-seed[data-k="${k}"]`, label: `Tap ${HELPERS[k].name}` }], { key: 'g-card-' + k, wait: 600 }); }
     if (Hint.key.startsWith('g-')) Hint.stop();
   }
 
   layout(); updCards();
   addEventListener('resize', layout);
   let last = performance.now(), raf, uiT = 0;
+  const SPEED = Math.min(10, +new URLSearchParams(location.search).get('speed') || 1);   // for testing only: ?speed=8 fast-forwards with spare lives
+  if (SPEED > 1) S.lives = 99;
   const frame = now => {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (S.run && !S.paused && !document.hidden) { update(dt); if ((uiT += dt) > .1) { uiT = 0; updCards(); } if ((coachT += dt) > .5) { coachT = 0; coach(); } }
+    if (S.run && !S.paused && !document.hidden) { for (let i = 0; i < SPEED && S.run; i++) update(dt); if ((uiT += dt) > .1) { uiT = 0; updCards(); } if ((coachT += dt) > .5) { coachT = 0; coach(); } }
     draw(); raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
-  cleanup = () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); Voice.stop(); };
+  cleanup = () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); ghost.remove(); Voice.stop(); };
   startPanel();
 }
 })();
