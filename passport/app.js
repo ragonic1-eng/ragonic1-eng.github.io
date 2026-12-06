@@ -137,6 +137,30 @@ async function saveItem(item) {
   return item;
 }
 
+/* =========================================================== FAMILY: our own cartoon family, on this device only */
+const FAMILY = [['dad', 'Daddy'], ['girl', null], ['helper', 'Our helper'], ['boy', 'Baby brother'], ['mum', 'Mummy']];   // names can be changed in Grown-ups (kept on this device)
+const Family = {
+  urls: {},
+  async list() {
+    const f = (await DB.kget('family')) || {}, nm = (await DB.kget('family-names')) || {}, name = (await DB.kget('name')) || KID;
+    return FAMILY.filter(([k]) => f[k]).map(([k, l]) => {
+      if (!this.urls[k]) this.urls[k] = URL.createObjectURL(f[k]);
+      return { k, label: nm[k] || l || name, url: this.urls[k] };
+    });
+  },
+  async set(k, file) {
+    const f = (await DB.kget('family')) || {};
+    if (file) {   // shrink to a small PNG that keeps the see-through background
+      const bmp = await createImageBitmap(file), h = Math.min(420, bmp.height), w = Math.round(bmp.width * h / bmp.height);
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      f[k] = await new Promise(r => c.toBlob(r, 'image/png'));
+    } else delete f[k];
+    await DB.kset('family', f);
+    if (this.urls[k]) { URL.revokeObjectURL(this.urls[k]); delete this.urls[k]; }
+  },
+  names(list) { const n = list.map(m => m.label); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || ''; },
+};
+
 /* =========================================================== HINT: a little hand that shows what to do */
 // Hint.show([{ at, label, drag: to, hold: ms }], { key }) moves a 👆 hand to each target and taps, drags or holds there.
 // A target is a CSS selector, an element, [x, y] on screen, or a function that returns one of those.
@@ -230,6 +254,7 @@ routes[''] = async () => {
       ${Sound.buttons()}
       <div class="cloud" id="cloud-chip"></div>
     </div>
+    <div id="h-fam"></div>
     <h2 class="h-play">Play &amp; learn</h2>
     <div class="h-tiles">${[['#/guard', ICON('lantern'), 'Night Market Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
       ['#/book', ICON('passport'), 'My Memory Book', '#e5533d'], ['#/rewards', ICON('present'), 'Treasure Chest', '#e0a21c']]
@@ -251,6 +276,12 @@ routes[''] = async () => {
   Sound.paintAll();
   $('.bao-cover').onclick = () => Buddy.show();
   Sync.paintChip();
+  Family.list().then(fam => {
+    const box = $('#h-fam'); if (!box || !fam.length) return;
+    box.className = 'h-fam';
+    box.innerHTML = `<b class="h-fam-t">Our explorers</b>${fam.map((m, i) => `<button class="fam" style="--d:${i * .15}s" data-k="${m.k}"><img src="${m.url}" alt=""><span>${esc(m.label)}</span></button>`).join('')}`;
+    $$('.fam', box).forEach(b => b.onclick = () => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); Sound.play('pop'); });
+  });
 };
 function holdToOpen(btn, fn) {
   let t, start;
@@ -1687,6 +1718,7 @@ function parentGate() {
 }
 routes.parent = async () => {
   if (!(await parentGate())) return go('#/');
+  const famNames = (await DB.kget('family-names')) || {};
   const { clientId, tok, folder } = await Sync.cfg();
   const name = (await DB.kget('name')) || KID;
   const all = await DB.all();
@@ -1701,6 +1733,12 @@ routes.parent = async () => {
     <div class="form">
       <label>Child's name</label><input type="text" id="nm" value="${esc(name)}">
       <div class="row"><button class="btn small teal" id="savename">Save name</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>👨‍👩‍👧‍👦 Our family in the app</label>
+      <p>Add the family's cartoon pictures (see-through PNG or WebP). They stand at Bao's snack stall in Night Market Guard, where the zombies chase them, and on the home page. <b>The pictures stay on this device only</b>: they are not uploaded or backed up, so add them on each device.</p>
+      <div class="fam-slots">${FAMILY.map(([k, l]) => `<div class="fam-slot" data-k="${k}"><div class="pic"><img alt="" hidden><span>👤</span></div><input class="fam-name" maxlength="20" placeholder="${esc(l || name)}" value="${esc(famNames[k] || '')}" aria-label="Name">
+        <label class="btn small teal">Choose<input type="file" accept="image/png,image/webp,image/*" hidden></label><button class="btn small ghost" data-rm hidden>Remove</button></div>`).join('')}</div>
     </div>
     <div class="form" style="margin-top:20px">
       <label>🏆 Real-life prizes (optional)</label>
@@ -1755,6 +1793,15 @@ routes.parent = async () => {
   $$('.form > label:first-child', app).forEach((l, i) => { const f = l.parentNode; f.id = 'pf' + i;
     const b = document.createElement('button'); b.className = 'chip'; b.textContent = l.textContent.replace(/\s*\(.*\)/, ''); b.onclick = () => f.scrollIntoView({ behavior: 'smooth', block: 'start' }); jump.append(b); });
   $('.bar', app).after(jump);
+  const famPaint = async () => { const fam = await Family.list();
+    $$('.fam-slot').forEach(el => { const m = fam.find(x => x.k === el.dataset.k), img = el.querySelector('img');
+      img.hidden = !m; el.querySelector('.pic span').hidden = !!m; el.querySelector('[data-rm]').hidden = !m; if (m) img.src = m.url; }); };
+  famPaint();
+  $$('.fam-slot').forEach(el => {
+    el.querySelector('input').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await Family.set(el.dataset.k, f); toast('Added 🎉'); } catch (_) { toast('That picture did not open. Try a PNG.'); } famPaint(); };
+    el.querySelector('[data-rm]').onclick = async () => { await Family.set(el.dataset.k, null); famPaint(); };
+    el.querySelector('.fam-name').onchange = async e => { const nm = (await DB.kget('family-names')) || {}; nm[el.dataset.k] = e.target.value.trim(); await DB.kset('family-names', nm); toast('Saved'); };
+  });
   $('#savename').onclick = async () => { await DB.kset('name', $('#nm').value.trim() || KID); toast('Saved'); };
   $('#baovoice').onchange = e => { e.target.value ? localStorage.setItem('bao-voice', e.target.value) : localStorage.removeItem('bao-voice'); Voice.pick(); };
   $('#baovtest').onclick = () => Voice.say("Hi! I'm Bao. 你好! Let's go on an adventure!");
