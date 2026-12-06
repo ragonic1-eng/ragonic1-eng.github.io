@@ -137,6 +137,59 @@ async function saveItem(item) {
   return item;
 }
 
+/* =========================================================== HINT: a little hand that shows what to do */
+// Hint.show([{ at, label, drag: to, hold: ms }], { key }) moves a 👆 hand to each target and taps, drags or holds there.
+// A target is a CSS selector, an element, [x, y] on screen, or a function that returns one of those.
+// The hand loops a few times, and stops when the child touches the screen or the screen changes.
+const Hint = {
+  el: null, run: 0, key: '',
+  fresh(name, max = 3) { const k = 'hint-' + name, n = +(localStorage.getItem(k) || 0); if (n >= max) return false; localStorage.setItem(k, n + 1); return true; },
+  pt(sel, fx, fy) { return () => { const e = $(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width * fx, r.top + r.height * fy]; }; },
+  where(t) {
+    if (typeof t === 'function') t = t();
+    if (typeof t === 'string') t = $(t);
+    if (!t) return null; if (Array.isArray(t)) return t;
+    const r = t.getBoundingClientRect(); if (!r.width) return null;
+    return [r.left + r.width / 2, r.top + r.height * .55];
+  },
+  stop() { this.run++; this.key = ''; if (this.el) this.el.hidden = true; },
+  async show(steps, { key = '', loops = 3, wait = 700 } = {}) {
+    if (key && key === this.key) return;
+    this.stop(); this.key = key; const id = this.run, alive = () => id === this.run;
+    if (!this.el) {
+      this.el = document.createElement('div'); this.el.className = 'hint-hand'; this.el.setAttribute('aria-hidden', 'true');
+      this.el.innerHTML = '<i class="rip"></i><span class="fing">👆</span><b class="lbl"></b>'; document.body.append(this.el);
+    }
+    const el = this.el, lbl = el.querySelector('.lbl');
+    const move = (p, ms) => { el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.45,0,.3,1)` : 'none'; el.style.transform = `translate(${p[0]}px,${p[1]}px)`; };
+    await sleep(wait);
+    let shown = false;
+    for (let n = 0; n < loops; n++) {
+      for (const st of steps) {
+        if (!alive()) return;
+        const p = this.where(st.at); if (!p) continue;
+        lbl.textContent = st.label || ''; lbl.hidden = !st.label;
+        if (!shown) { move([p[0] + 40, Math.min(innerHeight - 40, p[1] + 70)], 0); el.hidden = false; void el.offsetWidth; shown = true; }
+        if (p[1] < 60 || p[1] > innerHeight - 60) { const t = typeof st.at === 'string' ? $(st.at) : st.at; if (t && t.scrollIntoView) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); await sleep(500); } }
+        const p2 = this.where(st.at) || p, q0 = st.drag && this.where(st.drag), far = Math.max(p2[0], q0 ? q0[0] : 0);
+        el.className = 'hint-hand'; move(p2, 600);
+        if (st.label) { lbl.style.left = '24px'; const w = lbl.offsetWidth; lbl.style.left = Math.max(8 - p2[0], Math.min(24, innerWidth - far - w - 8)) + 'px'; } await sleep(650); if (!alive()) return;
+        if (st.drag) {
+          el.classList.add('press'); await sleep(250);
+          const q = this.where(st.drag); if (q) { move(q, 1000); await sleep(1050); }
+          el.classList.remove('press');
+        } else if (st.hold) {
+          el.classList.add('press', 'hold'); await sleep(st.hold); el.classList.remove('press', 'hold');
+        } else { el.classList.add('tap'); await sleep(550); el.classList.remove('tap'); }
+        await sleep(300);
+      }
+      await sleep(800);
+    }
+    if (alive()) this.stop();
+  },
+};
+addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
+
 /* =========================================================== router */
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
@@ -144,6 +197,7 @@ window.addEventListener('hashchange', render);
 let cleanup = null;
 async function render() {
   if (cleanup) { try { cleanup(); } catch (_) {} cleanup = null; }
+  Hint.stop();
   const [, name = '', a, b] = (location.hash || '#/').split('/');
   const fn = routes[name] || routes[''];
   window.scrollTo(0, 0);
@@ -451,6 +505,7 @@ routes.draw = async (n, id) => {
   if (item && item.strokes) { pad.strokes = item.strokes; pad.redraw(); }
   if (item && item.page) await pad.setPage(item.page);
   wireToolbar(app, pad);
+  if (!item && Hint.fresh('draw')) Hint.show([{ at: '.swatch:not(.on)', label: 'Pick a colour' }, { at: Hint.pt('#pad', .3, .4), drag: Hint.pt('#pad', .7, .6), label: 'Draw with your finger' }], { key: 'draw' });
   $('#pages').onclick = () => {
     const box = document.createElement('div'); box.className = 'pages-pick';
     box.innerHTML = `<div class="pp-card"><h3>Pick a picture to colour</h3><div class="pp-grid">
@@ -645,7 +700,7 @@ routes.board = async n => {
   const stamps = items.filter(i => i.type === 'stamp');
   const byId = Object.fromEntries(stamps.map(s => [s.id, s]));
   let placed = ((await DB.kget('board-' + n)) || []).filter(p => p.emoji || p.icon || p.bao || byId[p.ref]);
-  let sel = -1, dirty = false;
+  let sel = -1, dirty = false, moveHint = !placed.length;
   const icons = [...new Set(d.bingo.map(b => b[1]).concat(['Star', 'Heart', 'Rainbow'], await Rewards.stickers()))];
   const emojis = EXTRA_STICKERS.filter(e => !['⭐','❤️','🌈'].includes(e));
   app.innerHTML = `<div class="screen" style="--c:${d.c}">
@@ -678,6 +733,7 @@ routes.board = async n => {
       board.appendChild(el);
       if (p.emoji) { const e = el.firstChild; const fit = () => e.style.fontSize = (board.clientWidth * p.s * .85) + 'px'; fit(); }
     });
+    if (sel >= 0 && moveHint) { moveHint = false; if (Hint.fresh('board-move', 2)) Hint.show([{ at: '.stk.sel', drag: Hint.pt('#board', .75, .65), label: 'Drag it anywhere!' }], { key: 'bmove', wait: 500 }); }
     $('#seltools').innerHTML = sel >= 0 ? `
       <button class="tool" data-t="small">➖<small>Smaller</small></button><button class="tool" data-t="big">➕<small>Bigger</small></button>
       <button class="tool" data-t="left">↺<small>Turn</small></button><button class="tool" data-t="right">↻<small>Turn</small></button>
@@ -694,6 +750,7 @@ routes.board = async n => {
     dirty = true; persist(); paint();
   };
   const persist = () => DB.kset('board-' + n, placed);
+  if (!placed.length && Hint.fresh('board')) Hint.show([{ at: '.tray [data-bao]', label: 'Tap a sticker' }], { key: 'board' });
   $$('[data-add]').forEach(b => b.onclick = () => { placed.push({ ref:b.dataset.add, x:.5, y:.5, s:.34, r:(Math.random() * 12 - 6) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
   $$('[data-bao]').forEach(b => b.onclick = () => { placed.push({ bao:b.dataset.bao, x:.3 + Math.random() * .4, y:.35 + Math.random() * .4, s:.26, r:(Math.random() * 14 - 7) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
   $$('[data-icon]').forEach(b => b.onclick = () => { placed.push({ icon:b.dataset.icon, x:.3 + Math.random() * .4, y:.3 + Math.random() * .4, s:.18, r:(Math.random() * 20 - 10) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
@@ -767,6 +824,7 @@ routes.bingo = async n => {
   </div>`;
   const banner = () => { const k = LINES.filter(l => l.every(i => on[i])).length, f = on.filter(Boolean).length; $('#bb').textContent = f === 9 ? '🏆 FULL CARD! 🏆' : k ? `BINGO! ×${k} 🎉` : `${f} of 9 found`; };
   banner();
+  if (!on.some(Boolean) && Hint.fresh('bingo')) Hint.show([{ at: '.cell[data-i="4"]', label: 'Spot it? Tap it!' }], { key: 'bingo' });
   $$('.cell').forEach(c => c.onclick = async () => {
     const i = +c.dataset.i; on[i] = !on[i]; c.classList.toggle('on', on[i]);
     await DB.kset('bingo-' + n, on);
@@ -815,9 +873,10 @@ routes.match = async () => {
   app.innerHTML = `<div class="screen">
     ${bar('Memory Game', 'Find all the matching pairs', '#/')}
     <div class="mem-stats"><span class="chip" id="mv">🔁 Moves: 0</span><span class="chip">🏅 Best: ${best || '—'}</span></div>
-    <div class="mem">${cards.map(c => `<button class="card" data-i="${c.i}"><span class="in"><span class="b">🇹🇼</span><span class="f"><img src="${ICON(c.e)}" alt="${esc(c.e)}"></span></span></button>`).join('')}</div>
+    <div class="mem">${cards.map(c => `<button class="card" data-i="${c.i}"><span class="in"><span class="b"><img src="${BAO('wave')}" alt=""></span><span class="f"><img src="${ICON(c.e)}" alt="${esc(c.e)}"></span></span></button>`).join('')}</div>
   </div>`;
   $('.back').onclick = e => { e.stopPropagation(); history.length > 1 ? history.back() : go('#/'); };
+  if (Hint.fresh('match')) Hint.show([{ at: '.mem .card[data-i="0"]', label: 'Tap a card' }, { at: '.mem .card[data-i="5"]', label: 'Find its twin!' }], { key: 'match' });
   $$('.card').forEach(el => el.onclick = async () => {
     const c = cards[+el.dataset.i]; if (lock || c.up || c.done) return;
     c.up = true; el.classList.add('up'); open.push([c, el]);
@@ -856,6 +915,7 @@ routes.journal = async n => {
   pad.strokes = st.strokes || []; pad.redraw(); pad.tool.color = COLORS[0];
   wireToolbar(app, pad);
   $$('[data-color]').forEach(b => b.classList.toggle('on', b.dataset.color === COLORS[0]));
+  if (!(st.strokes || []).length && Hint.fresh('journal')) Hint.show([{ at: '#mood button', label: 'How do you feel?' }, { at: Hint.pt('#jpad', .25, .4), drag: Hint.pt('#jpad', .6, .6), label: 'Draw or write here' }], { key: 'journal' });
   let dirty = false;
   const keep = () => { st.strokes = pad.strokes; dirty = true; return DB.kset('journal-' + n, st); };
   pad.onchange = keep;
@@ -1284,11 +1344,12 @@ const Buddy = {
     this.talk = []; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
     const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
     this.bubble('bao', line + (on ? ' Hold the big button and talk to me!' : ''));
+    if (on && Hint.fresh('talk')) Hint.show([{ at: '#b-talk', hold: 1600, label: 'Hold & talk' }], { key: 'talk', wait: 1500 });
     this.speak(line);   // first speech inside a tap also unlocks the iPad's voice for later replies
   },
   // The sheet slides away a little faster than it came in, then hides.
   hide() {
-    this.open = false; Voice.stop(); if (this.rec) try { this.rec.abort(); } catch (_) {}
+    this.open = false; Voice.stop(); Hint.stop(); if (this.rec) try { this.rec.abort(); } catch (_) {}
     const s = $('#bao-sheet'); if (s.hidden) return;
     s.classList.add('closing'); clearTimeout(this._ht);
     this._ht = setTimeout(() => { s.hidden = true; s.classList.remove('closing'); document.body.classList.remove('bao-open'); }, 200);
@@ -1607,7 +1668,25 @@ async function missionHTML(n) {
 }
 
 /* =========================================================== PARENT AREA */
+// A question a 6-year-old can't answer yet, different every time, instead of only a long press.
+function parentGate() {
+  if (Date.now() - (+sessionStorage.getItem('gate-ok') || 0) < 6e5) return Promise.resolve(true);
+  const a = 3 + Math.floor(Math.random() * 7), b = 6 + Math.floor(Math.random() * 4), ans = a * b;
+  const opts = shuffle([...new Set([ans, ans + a, ans - b, ans + 10])]).slice(0, 4);
+  if (!opts.includes(ans)) opts[0] = ans;
+  return new Promise(res => {
+    const box = document.createElement('div'); box.className = 'gate';
+    box.innerHTML = `<div class="gate-card"><h3>Grown-ups only</h3><p>What is <b>${a} × ${b}</b>?</p>
+      <div class="gate-opts">${shuffle(opts).map(o => `<button class="btn" data-v="${o}">${o}</button>`).join('')}</div>
+      <button class="btn ghost small" data-v="x">Go back</button></div>`;
+    document.body.append(box);
+    box.onclick = e => { const v = e.target.closest('[data-v]'); if (!v) return; box.remove();
+      const ok = +v.dataset.v === ans; if (ok) sessionStorage.setItem('gate-ok', Date.now()); else if (v.dataset.v !== 'x') toast('Ask a grown-up to help 🙂');
+      res(ok); };
+  });
+}
 routes.parent = async () => {
+  if (!(await parentGate())) return go('#/');
   const { clientId, tok, folder } = await Sync.cfg();
   const name = (await DB.kget('name')) || KID;
   const all = await DB.all();
@@ -1672,6 +1751,10 @@ routes.parent = async () => {
     </div>
   </div>`;
   $('#savepromise').onclick = async () => { await DB.kset('promises', { p3:$('#p3').value.trim().slice(0, 60), p7:$('#p7').value.trim().slice(0, 60) }); toast('Prizes saved 🏆'); };
+  const jump = document.createElement('nav'); jump.className = 'p-jump';
+  $$('.form > label:first-child', app).forEach((l, i) => { const f = l.parentNode; f.id = 'pf' + i;
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = l.textContent.replace(/\s*\(.*\)/, ''); b.onclick = () => f.scrollIntoView({ behavior: 'smooth', block: 'start' }); jump.append(b); });
+  $('.bar', app).after(jump);
   $('#savename').onclick = async () => { await DB.kset('name', $('#nm').value.trim() || KID); toast('Saved'); };
   $('#baovoice').onchange = e => { e.target.value ? localStorage.setItem('bao-voice', e.target.value) : localStorage.removeItem('bao-voice'); Voice.pick(); };
   $('#baovtest').onclick = () => Voice.say("Hi! I'm Bao. 你好! Let's go on an adventure!");
@@ -1726,6 +1809,7 @@ routes.parent = async () => {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   await Sync.handleRedirect();
   Buddy.mount();
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));   // game.js and learn.js add their screens first
   render();
   Sync.kick();
   Where.start();   // only if a grown-up turned location on; only while the app is open

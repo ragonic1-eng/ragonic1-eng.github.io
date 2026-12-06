@@ -199,7 +199,7 @@ async function play(n, save) {
   /* ---------- things in the game ---------- */
   function addGlow(x, y, ty, value, sky) { S.glows.push({ x, y, ty, value, sky, age: 0, fly: 0 }); }
   function collect(o) {
-    if (o.fly) return; o.fly = .001; o.sx = gx + o.x * cell; o.sy = gy + o.y * cell;
+    if (o.fly) return; o.fly = .001; if (glowTips > 0) glowTips--; o.sx = gx + o.x * cell; o.sy = gy + o.y * cell;
     const a = glowEl.getBoundingClientRect(), b = cv.getBoundingClientRect(); o.tx = a.left + a.width / 2 - b.left; o.ty2 = a.top + a.height / 2 - b.top;
     Sound.play('drop', 1.2);
   }
@@ -474,12 +474,35 @@ async function play(n, save) {
     }
   }
 
+  /* ---------- coaching: the show-me hand points at what to do next ---------- */
+  // First time on level 1: put down 2 lanterns and 2 bubble teas, and catch the first glows.
+  // Later levels: put down the new helper once.
+  const before = n > 1 ? LEVELS[n - 2].team : [], fresh1 = n === 1 && !save.beaten;
+  const goal = fresh1 ? { lantern: 2, tea: 2 } : Object.fromEntries(L.team.filter(k => !before.includes(k)).map(k => [k, 1]));
+  let glowTips = fresh1 ? 3 : 0, coachT = 0;
+  const SPOT = { lantern: 0, tea: 1, ice: 2, tower: 4, pot: 5 };
+  const onScreen = (x, y) => { const b = cv.getBoundingClientRect(); return [b.left + X(x), b.top + Y(y)]; };
+  function spot(k) {
+    const rows = [2, 1, 3, 0, 4].sort((a, b) => S.puffs.filter(p => p.r === b).length - S.puffs.filter(p => p.r === a).length);
+    for (const dc of [0, 1, -1, 2]) { const c = (SPOT[k] || 0) + dc; if (c < 0 || c >= COLS) continue; for (const r of rows) if (!S.grid[r][c]) return [r, c]; }
+    return null;
+  }
+  function coach() {
+    if (!S.run || S.paused || S.over) return;
+    if (S.sel && goal[S.sel]) { const rc = spot(S.sel); if (rc) return Hint.show([{ at: () => onScreen(rc[1] + .5, rc[0] + .5), label: 'Tap here!' }], { key: 'g-cell-' + rc, wait: 300 }); }
+    const o = glowTips > 0 && S.glows.find(o => !o.fly && o.age > .6);
+    if (o) return Hint.show([{ at: () => o.fly ? null : onScreen(o.x, o.y), label: 'Tap the glow!' }], { key: 'g-glow', wait: 200, loops: 2 });
+    const k = !S.sel && Object.keys(goal).find(k => S.helpers.filter(h => h.k === k).length < goal[k] && !S.cd[k] && S.glow >= HELPERS[k].cost);
+    if (k) return Hint.show([{ at: `.g-seed[data-k="${k}"]`, label: `Tap ${HELPERS[k].name}` }], { key: 'g-card-' + k, wait: 600 });
+    if (Hint.key.startsWith('g-')) Hint.stop();
+  }
+
   layout(); updCards();
   addEventListener('resize', layout);
   let last = performance.now(), raf, uiT = 0;
   const frame = now => {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (S.run && !S.paused && !document.hidden) { update(dt); if ((uiT += dt) > .1) { uiT = 0; updCards(); } }
+    if (S.run && !S.paused && !document.hidden) { update(dt); if ((uiT += dt) > .1) { uiT = 0; updCards(); } if ((coachT += dt) > .5) { coachT = 0; coach(); } }
     draw(); raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
