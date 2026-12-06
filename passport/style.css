@@ -783,3 +783,31 @@ body:is([data-screen=draw],[data-screen=journal],[data-screen=board],[data-scree
 .g-ghost img{width:80px;height:80px;display:block}.g-ghost span{font-size:64px}
 @media (max-width:700px),(max-height:520px){.g-shovel{width:58px;height:66px}.g-shovel span{font-size:28px}.g-shovel b{font-size:12px}}
 @media (max-width:700px){.g-cards{order:5;flex:1 1 100%;flex-wrap:nowrap;justify-content:center}}
+/* ---------- car bingo, card look (Dec 2026): picture stays visible when found, a car drives to the flag ---------- */
+.bingo-card{max-width:min(760px,calc(100vh - 230px));margin:4px auto 0;background:var(--c);border-radius:30px;padding:12px 14px 16px;box-shadow:0 10px 0 color-mix(in srgb,var(--c) 70%,#000),var(--shadow)}
+.bingo-card.full{animation:card-glow 1.2s ease-in-out infinite alternate}
+@keyframes card-glow{to{box-shadow:0 10px 0 color-mix(in srgb,var(--c) 70%,#000),0 0 0 8px #ffd54a,0 0 40px #ffd54a}}
+.bingo-head{display:flex;align-items:center;justify-content:center;gap:12px;color:#fff;font-family:var(--display);margin:0 0 8px}
+.bingo-head b{font-size:34px;text-shadow:0 3px 0 rgba(0,0,0,.18);text-align:center}.bingo-head span{font-size:30px}
+.bingo-road{position:relative;height:30px;margin:0 22px 14px 10px;background:rgba(255,255,255,.3);border-radius:15px}
+.bingo-road i{position:absolute;left:0;top:0;bottom:0;background:#ffd54a;border-radius:15px;transition:width .5s var(--out)}
+.bingo-road em{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:rgba(255,255,255,.75)}.bingo-road em.on{background:#fff;box-shadow:0 0 0 3px #f28c28}
+.bingo-road #b-car{position:absolute;top:50%;font-size:30px;line-height:1;transform:translate(-50%,-55%) scaleX(-1);transition:left .6s var(--out)}
+.bingo-road .flag{position:absolute;right:-26px;top:50%;font-size:26px;transform:translateY(-55%)}
+.bingo-card .bingo{max-width:none;gap:10px}
+.bingo-card .cell{aspect-ratio:auto;min-height:118px;padding:8px 4px 6px;border-radius:20px;background:#fffaf0;box-shadow:0 5px 0 rgba(0,0,0,.14);transition:transform .15s var(--out),background .2s;animation:pop-in .35s calc(var(--i) * 40ms) both}
+.bingo-card .cell:active{transform:scale(.95)}
+.bingo-card .cell img.e{width:62%;max-width:120px}
+.bingo-card .cell b{font-size:20px;line-height:1.1;text-align:center}.bingo-card .cell small{font-size:15px}
+.bingo-card .cell .tick{position:absolute;top:6px;right:6px;width:38px;height:38px;border-radius:50%;background:#4f9a4f;color:#fff;font:700 24px/38px var(--display);text-align:center;box-shadow:0 3px 0 #2f6a2f;transform:scale(0) rotate(-40deg);transition:transform .3s var(--out)}
+.bingo-card .cell.on{background:#eaf7e2;box-shadow:0 5px 0 rgba(0,0,0,.14),inset 0 0 0 4px #4f9a4f}
+.bingo-card .cell.on .tick{transform:scale(1) rotate(0)}
+.bingo-card .cell.line{background:#fff3c4;box-shadow:0 5px 0 rgba(0,0,0,.14),inset 0 0 0 5px #f2b632}
+.bingo-card .cell.line .tick{background:#f28c28;box-shadow:0 3px 0 #b55f14}
+.bingo-card .cell .mark{display:none}
+.bingo-btns{justify-content:center;margin-top:20px;gap:12px}
+@media (max-width:600px){.bingo-card{padding:10px 10px 14px;border-radius:24px}.bingo-head b{font-size:26px}.bingo-head span{font-size:22px}.bingo-card .cell{min-height:128px}.bingo-card .cell b{font-size:17px}.bingo-card .cell small{font-size:13px}.bingo-card .cell .tick{width:30px;height:30px;font-size:19px;line-height:30px}}
+@media (orientation:landscape) and (max-height:500px){.bingo-card{max-width:min(760px,calc(100vw - 180px));padding:8px 12px 10px}.bingo-head{margin:0 0 4px}.bingo-head b{font-size:22px}.bingo-road{height:20px;margin-bottom:8px}.bingo-road #b-car{font-size:22px}.bingo-card .bingo{gap:6px}.bingo-card .cell{min-height:0;flex-direction:row;gap:8px;padding:4px 8px}.bingo-card .cell img.e{width:44px;margin:0}.bingo-card .cell b{font-size:16px}.bingo-card .cell small{display:none}.bingo-card .cell .tick{width:24px;height:24px;font-size:15px;line-height:24px;top:3px;right:3px}.bingo-btns{margin-top:10px}}
+.bingo-card .cell img.e{width:auto;height:min(110px,calc((100vh - 420px) / 3 * .62));max-width:80%}
+.bingo-card .cell{min-height:0}
+@media (orientation:landscape) and (max-height:500px){.bingo-card .cell img.e{height:34px;width:auto}.screen>.bar small{display:none}.bingo-btns{margin-top:8px}.bingo-btns .btn{padding:8px 16px;font-size:16px;min-height:0}}
