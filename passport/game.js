@@ -206,6 +206,8 @@ async function play(L, save) {
     <div class="g-prog" aria-hidden="true"><i id="g-prog"></i><span>🌧️</span></div>
   </div>`;
   const cv = $('#g-cv'), g = cv.getContext('2d'), over = $('#g-over');
+  // the start/pause/win panels cover the whole screen, so they live on <body> (the screen's pop-in transform would trap them)
+  document.body.append(over); over.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
   const spr = {};
   const icons = [...new Set([...L.team.map(k => HELPERS[k].icon), ...Object.values(PUFFS).map(p => p.icon), 'umbrella', 'star'])];
   await Promise.all([...icons.map(async k => spr[k] = await raster(ICON(k))), raster(BAO('wave'), 300).then(c => spr.bao = c), Zombies.ready]);
@@ -672,8 +674,8 @@ async function play(L, save) {
   function startPanel() {
     const story = famIn.length ? `<div class="g-fam">${famIn.map(m => `<img src="${m.url}" alt="${esc(m.label)}">`).join('')}</div><p class="g-story">Street zombies are chasing ${esc(Family.names(famIn))} to Bao's snack stall! Keep everyone safe!</p>` : '';
     panel(`${story || baoFig('wave')}<h2>${lvl}</h2><p>${L.tip}</p>
-      <div class="row"><button class="btn teal" id="g-go">▶️ Start!</button></div>
-      <div class="g-team">${L.team.map(k => teamCard(k, false)).join('')}</div>`);
+      <div class="g-team">${L.team.map(k => teamCard(k, false)).join('')}</div>
+      <div class="row"><button class="btn teal" id="g-go">▶️ Start!</button><button class="btn ghost" data-go="#/guard/${L.w + 1}">🏮 Rounds</button></div>`);
     $('#g-go').onclick = () => { over.hidden = true; S.run = true; Voice.say((famIn.length ? `The zombies are chasing ${Family.names(famIn)}! ` : '') + L.tip); };
   }
   $('#g-pause').onclick = () => {
@@ -693,8 +695,8 @@ async function play(L, save) {
       Sound.play('cheer'); confetti(L.r === ROUNDS ? ['🏆', '👑', '✨', '⭐', '🎉'] : ['🏮', '✨', '🧋', '⭐', '🌈', '🍧']);
       panel(`${story0}${baoFig('cheer')}<h2>${L.r === ROUNDS ? `You beat ${Zombies.TYPES[WD.boss].name}!` : 'Hooray! Everyone is safe!'}</h2><div class="stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
         ${!next ? (nextW ? `<p>${WD.name} is done! 🏆 ${nextOpen ? `${nextW.emoji} ${nextW.name} is ready!` : `${nextW.emoji} ${nextW.name} opens on ${nextW.day.wd}, when we get there.`}</p>` : '<p>You beat every world. You are a Zombie Guard hero! 🏆</p>') : ''}
-        <div class="row">${next ? `<button class="btn teal" data-go="#/guard/${L.w + 1}/${L.r + 1}">➡️ Next round</button>` : nextOpen ? `<button class="btn teal" data-go="#/guard/${L.w + 2}">➡️ Next world</button>` : ''}<button class="btn ghost" data-go="#/guard/${L.w + 1}">🏮 Rounds</button></div>
-        ${newbie ? `<p style="margin-top:14px">A new helper joined the team!</p><div class="g-team" style="grid-template-columns:minmax(150px,240px);justify-content:center">${teamCard(newbie, false)}</div>` : ''}`);
+        ${newbie ? `<p>A new helper joined the team!</p><div class="g-team">${teamCard(newbie, false)}</div>` : ''}
+        <div class="row">${next ? `<button class="btn teal" data-go="#/guard/${L.w + 1}/${L.r + 1}">➡️ Next round</button>` : nextOpen ? `<button class="btn teal" data-go="#/guard/${L.w + 2}">➡️ Next world</button>` : ''}<button class="btn ghost" data-go="#/guard/${L.w + 1}">🏮 Rounds</button></div>`);
       Voice.say(newbie ? `Hooray! ${HELPERS[newbie].name} joined the team!` : 'Hooray! You saved the snacks!');
     } else {
       Sound.play('aww');
@@ -740,7 +742,7 @@ async function play(L, save) {
     draw(); raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
-  cleanup = () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); ghost.remove(); Voice.stop(); };
+  cleanup = () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); ghost.remove(); over.remove(); Voice.stop(); };
   startPanel();
 }
 })();

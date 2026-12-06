@@ -20,4 +20,6 @@ begin
 end $$;
 revoke all on function public.orbit_claim_bao(uuid,text) from public,anon,authenticated;
 grant execute on function public.orbit_claim_bao(uuid,text) to service_role;
+-- The family's own trip (the link the owner uses) may talk to Bao. Only the id is here; the key stays secret.
+update public.orbit_trips set trusted=true where id='13c244bf-c3b2-4819-9369-7ae3bdd9817a' and not trusted;
 notify pgrst,'reload schema';

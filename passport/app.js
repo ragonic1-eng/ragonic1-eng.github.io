@@ -1442,7 +1442,9 @@ const Buddy = {
     const rec = this.rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true;   // keeps listening for as long as the button is held
     const btn = $('#b-talk'), lbl = btn.querySelector('.lbl'); btn.classList.add('listening'); lbl.textContent = 'Listening… let go to send'; this.pose('think');
     let said = '', live = this.bubble('me live', '…');
-    rec.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(' '); live.textContent = said; };
+    // speech-to-text doesn't know "Bao", so it writes Paul, Pow, Bow... put Bao's name back
+    const fixName = t => t.replace(/(paul|paulo|pau|pao|pow|powell|bau|baw|bowie|bow|boa|bauer)/gi, 'Bao');
+    rec.onresult = e => { said = fixName([...e.results].map(r => r[0].transcript).join(' ')); live.textContent = said; };
     rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.typeMode(); };
     rec.onend = () => {
       btn.classList.remove('listening'); lbl.textContent = 'Hold to talk to Bao'; this.rec = null; live.classList.remove('live');
@@ -1873,3 +1875,33 @@ routes.parent = async () => {
   document.addEventListener('visibilitychange', () => document.hidden ? Where.stop() : Where.start());
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
+
+/* =========================================================== SCROLL CUES */
+// A box that scrolls on its own hides things. When one has more to show, it fades at the edge and a bouncing arrow appears;
+// tapping the arrow scrolls it along. (Dec 2026: the user found inner scrolling "a hidden function".)
+const ScrollCue = {
+  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card',
+  arrows: new Map(),
+  tick() {
+    const seen = new Set();
+    document.querySelectorAll(this.SEL).forEach(el => {
+      const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+      const y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight - el.clientHeight - el.scrollTop > 8;
+      const x = !y && /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth - el.clientWidth - el.scrollLeft > 8;
+      el.classList.toggle('cue-y', y); el.classList.toggle('cue-x', x);
+      if ((!x && !y) || !r.width || r.bottom < 40 || r.top > innerHeight - 40) return;
+      const cx = x ? Math.min(r.right, innerWidth) - 28 : r.left + r.width / 2, cy = y ? Math.min(r.bottom, innerHeight) - 28 : r.top + r.height / 2;
+      const hit = document.elementFromPoint(x ? cx - 40 : cx, y ? cy - 40 : cy);
+      if (!hit || !(el.contains(hit) || hit.classList.contains('cue-arrow'))) return;   // covered by something else
+      let a = this.arrows.get(el);
+      if (!a) { a = document.createElement('button'); a.className = 'cue-arrow'; a.setAttribute('aria-label', 'Show more'); a.dataset.quiet = '';
+        a.onclick = () => el.scrollBy({ top: y ? el.clientHeight * .7 : 0, left: x ? el.clientWidth * .7 : 0, behavior: 'smooth' });
+        document.body.append(a); this.arrows.set(el, a); }
+      a.textContent = y ? '▼' : '▶'; a.classList.toggle('x', x); a.style.left = cx + 'px'; a.style.top = cy + 'px';
+      a.style.zIndex = el.closest('.g-over,.pages-pick,.gate,#bao-sheet') ? 70 : 39; seen.add(el);
+    });
+    for (const [el, a] of this.arrows) if (!seen.has(el)) { a.remove(); this.arrows.delete(el); }
+  },
+};
+setInterval(() => ScrollCue.tick(), 400);
+addEventListener('scroll', () => ScrollCue.tick(), { capture: true, passive: true });
