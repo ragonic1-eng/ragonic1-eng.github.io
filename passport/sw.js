@@ -1,0 +1,21 @@
+// Offline cache for the Taiwan Passport app
+const V = 'passport-v7';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'art/bao-wave.svg', 'art/bao-cheer.svg', 'art/bao-think.svg', 'art/bao-sleepy.svg', 'art/bao-blink.svg', 'art/bao-mouth.svg', 'art/taiwan-map.svg'];
+// the car-bingo and sticker pictures, so bingo and the memory game work with no signal
+const ICONS = '7-eleven balloon beetle big-tree bridge bubble-tea bus butterfly capybara carousel chocolate cloud cowboy-hat deer duckling egg ferris-wheel flower fog forest-play fountain goat goose heart home horse hot-pot ice-cream kumquat lantern long-tunnel lunch-box milk-bottle moon mountain mrt-train passport pilot pine-tree plane present rain rainbow rice-field scarf scooter sheep slide snack-stick star strawberry suitcase sunrise taipei-101 taxi teapot teddy train umbrella vase window-seat wooden-toy'.split(' ').map(n => `art/icons/${n}.svg`);
+const COLOR = 'strawberry sheep capybara teapot taipei-101 butterfly duckling goat plane lantern bubble-tea teddy ice-cream home ferris-wheel flower'.split(' ').map(n => `art/color/${n}.svg`);
+self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.concat(ICONS, COLOR))).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET') return;
+  if (u.hostname.includes('microsoft') || u.hostname.includes('graph')) return;  // never cache sign-in or uploads
+  const isFont = u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com';
+  if (u.origin !== location.origin && !isFont) return;
+  // stale-while-revalidate: instant offline, refresh in the background when online
+  e.respondWith(caches.open(V).then(async c => {
+    const hit = await c.match(e.request, { ignoreSearch: u.origin === location.origin });
+    const net = fetch(e.request).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(e.request, r.clone()); return r; }).catch(() => hit);
+    return hit || net;
+  }));
+});

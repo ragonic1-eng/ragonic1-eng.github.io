@@ -1,0 +1,1708 @@
+/* Taiwan Passport — a kid's offline-first PWA for iPad + Apple Pencil.
+   Everything is stored on the iPad (IndexedDB). Optional OneDrive auto-upload
+   (Microsoft Graph, app folder only) once a parent connects it. */
+'use strict';
+
+/* =========================================================== trip data */
+const DAYS = [
+  { n:1, say:"Hi! I'm Bao, a little Taiwan black bear. Let's fly to Taiwan together!", date:'2026-12-07', wd:'Monday', emoji:'✈️', c:'#1f8a8a', title:'Fly to Taiwan!', zh:'出發去台灣！',
+    places:['Changi Airport','The Slide','Butterfly Garden','EVA plane','Taoyuan Airport','7-Eleven'],
+    prompts:['Draw your plane flying over the clouds ✈️','Draw the butterflies at the airport 🦋','What do you think Taiwan looks like?','Draw everyone in the plane!'],
+    bingo:[['✈️','Plane','飛機'],['🧳','Suitcase','行李'],['🦋','Butterfly','蝴蝶'],['🛝','Slide','溜滑梯'],['☁️','Cloud','雲'],['👩‍✈️','Pilot','機長'],['🏪','7-Eleven','便利商店'],['🌙','Moon','月亮'],['🚌','Bus','公車']] },
+  { n:2, say:'Strawberry day! Can you find the biggest one?', date:'2026-12-08', wd:'Tuesday', emoji:'🍓', c:'#e5533d', title:'Strawberries & Mountains', zh:'草莓和高山',
+    places:['Dahu strawberry farm','Chocolate house','Insect museum','Puli','Cingjing','Hot pot'],
+    prompts:['Draw the biggest strawberry you picked 🍓','Draw a beetle or butterfly from the insect museum 🪲','Draw the mountains on the way up ⛰️','Draw your hot pot dinner 🍲'],
+    bingo:[['🍓','Strawberry','草莓'],['🪿','Goose','鵝'],['🪲','Beetle','甲蟲'],['🦋','Butterfly','蝴蝶'],['⛰️','Mountain','山'],['🛵','Scooter','機車'],['🍫','Chocolate','巧克力'],['🍲','Hot pot','火鍋'],['🌫️','Fog','霧']] },
+  { n:3, say:"Baa! Let's say hello to the fluffy sheep!", date:'2026-12-09', wd:'Wednesday', emoji:'🐑', c:'#4f9a4f', title:'Sheep, Horses & Clouds', zh:'綿羊、馬和雲',
+    places:['Green Green Grassland','Horse show','Skywalk','Swiss Garden','Lu Mama'],
+    prompts:['Draw the fluffiest sheep you met 🐑','Draw the horse show 🐎','Draw yourself walking in the clouds ☁️','Draw the Swiss Garden lake ⛲'],
+    bingo:[['🐑','Sheep','綿羊'],['🐎','Horse','馬'],['☁️','Cloud','雲'],['🌸','Flower','花'],['🌉','Bridge','橋'],['🤠','Cowboy hat','牛仔帽'],['⛲','Fountain','噴泉'],['🌲','Pine tree','松樹'],['🧣','Scarf','圍巾']] },
+  { n:4, say:'Quack quack! Baby ducks and pretty pots today!', date:'2026-12-10', wd:'Thursday', emoji:'🐥', c:'#d9577f', title:'Pottery & Baby Ducks', zh:'陶瓷和小鴨',
+    places:['Yingge Old Street','Ceramics Museum','Duck farm','Kumquat DIY','Chicken dinner','Luodong'],
+    prompts:['Design your own teapot or bowl 🫖','Draw the baby ducks 🐥','Draw the super long tunnel 🚇','Draw your kumquat jam jar 🍊'],
+    bingo:[['🫖','Teapot','茶壺'],['🏺','Vase','花瓶'],['🐥','Duckling','小鴨'],['🥚','Egg','蛋'],['🚇','Long tunnel','隧道'],['🍊','Kumquat','金棗'],['🌾','Rice field','稻田'],['🚆','Train','火車'],['☔','Rain','下雨']] },
+  { n:5, say:'Capybaras love warm baths. Do you?', date:'2026-12-11', wd:'Friday', emoji:'🐐', c:'#4f9fd6', title:'Capybaras & Goats', zh:'水豚和山羊',
+    places:['Zhang Mei farm','Capybaras','E-Long goat farm','Taxi Museum','Luodong Night Market'],
+    prompts:['Draw a capybara having a bath 🛁','Draw yourself feeding a baby goat 🐐','Draw a funny taxi 🚕','Draw your yummiest night-market snack 🍢'],
+    bingo:[['🦫','Capybara','水豚'],['🐐','Goat','山羊'],['🦌','Deer','鹿'],['🚕','Taxi','計程車'],['🏮','Lantern','燈籠'],['🧋','Bubble tea','珍珠奶茶'],['🍡','Snack stick','串燒'],['☂️','Umbrella','雨傘'],['🍼','Milk bottle','奶瓶']] },
+  { n:6, say:'Wheee! Which ride will you try first?', date:'2026-12-12', wd:'Saturday', emoji:'🎡', c:'#8e5aa8', title:'Taipei Fun Day', zh:'台北好好玩',
+    places:['LOCOFOOD','Daan Park','Wooden toys','Children\'s Amusement Park','Ningxia Night Market'],
+    prompts:['Draw your favourite ride 🎡','Draw a wooden toy you would make 🪀','Draw the playground at Daan Park 🌳','Draw the night market lights 🏮'],
+    bingo:[['🎡','Ferris wheel','摩天輪'],['🎠','Carousel','旋轉木馬'],['🚇','MRT train','捷運'],['🏙️','Taipei 101','台北101'],['🎈','Balloon','氣球'],['🪀','Wooden toy','木頭玩具'],['🌳','Big tree','大樹'],['🛵','Scooter','機車'],['🍦','Ice cream','冰淇淋']] },
+  { n:7, say:'Time to fly home. What was your favourite part?', date:'2026-12-13', wd:'Sunday', emoji:'🏠', c:'#e0a21c', title:'Going Home', zh:'回家囉',
+    places:['Hù House','Taoyuan Airport','Forest play area','Plane home','Singapore'],
+    prompts:['Draw the BEST thing about Taiwan ⭐','Draw your whole family on the trip ❤️','Draw a present for someone at home 🎁','Where should we go next time?'],
+    bingo:[['🌅','Sunrise','日出'],['🛂','Passport','護照'],['🎁','Present','禮物'],['🌳','Forest play','森林'],['✈️','Plane','飛機'],['🪟','Window seat','窗戶'],['🧸','Teddy','泰迪熊'],['🍱','Lunch box','便當'],['🏠','Home','家']] },
+];
+const EXTRA_STICKERS = ['⭐','❤️','🌈','😄','🥰','🤩','🎉','👍','🌟','🍀','🐾','💖'];
+const COLORS = ['#2b2340','#e5533d','#f28c28','#f2b632','#4f9a4f','#1f8a8a','#4f9fd6','#8e5aa8','#d9577f','#8b5a2b','#9aa0a6','#ffffff'];
+const PAGE_W = 1240, PAGE_H = 1754;            // A4 at 150 dpi
+const FONT_D = 'Fredoka', FONT_B = 'Andika';
+const KID = 'Explorer';   // the child's real name is typed in Grown-ups and stays on the iPad, never in this public code
+const BAO = pose => `art/bao-${pose}.svg`;
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const ICON = name => `art/icons/${slug(name)}.svg`;
+const COLOR_PAGES = ['strawberry', 'sheep', 'capybara', 'duckling', 'goat', 'butterfly', 'teapot', 'taipei-101', 'ferris-wheel', 'lantern', 'bubble-tea', 'ice-cream', 'plane', 'teddy', 'home', 'flower'];
+const DAY_PIC = ['plane', 'strawberry', 'sheep', 'duckling', 'capybara', 'ferris-wheel', 'home'];   // each day's chibi picture
+const dayPic = (d, cls = 'dpic') => `<img class="${cls}" src="${ICON(DAY_PIC[d.n - 1])}" alt="">`;   // code-drawn car-bingo pictures (art-src/make_icons.py)      // Bao the bear (code-drawn SVG, original character)
+// Bao as a little figure: the pose plus two overlays the app animates (blinking eyes, a talking mouth).
+// --d starts each figure's bob and blink at a different moment, so several Baos never move in lockstep.
+const baoFig = (pose, cls = '', label = '') => `<span class="bao-fig ${cls}" data-pose="${pose}" style="--d:-${(Math.random() * 4).toFixed(2)}s" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><img class="pose" src="${BAO(pose)}" alt=""><img class="blink" src="${BAO('blink')}" alt=""><img class="mouth" src="${BAO('mouth')}" alt=""></span>`;
+const imgCache = {};
+function loadImg(src) { return imgCache[src] || (imgCache[src] = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; })); }
+
+/* =========================================================== tiny helpers */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const app = $('#app');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const dayOf = n => DAYS[n - 1];
+const taipeiDate = () => new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
+function taipeiToday() { const s = taipeiDate(), d = DAYS.find(d => d.date === s); return d ? d.n : 0; }
+const sleepsTo = iso => Math.round((Date.parse(iso) - Date.parse(taipeiDate())) / 864e5);   // whole days from today (Taipei) to that date
+// What each day will be like, said before it comes, to build up excitement.
+const TEASE = { 1:'We fly on a big plane to Taiwan!', 2:"We'll pick strawberries and drive up into the mountains!", 3:"We'll meet fluffy sheep and walk high up in the sky!",
+  4:"We'll see pretty pottery, meet baby ducks and go through a super long tunnel!", 5:"We'll meet capybaras and feed baby goats!",
+  6:'Wooden toys, rides and night-market lights in Taipei!', 7:'We fly home and tell everyone about our adventure!' };
+function prettyDate(iso) { const [y, m, d] = iso.split('-').map(Number); return `${d} December ${y}`; }
+function toast(msg, ms = 2200) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+function confetti(emojis = ['🎉','⭐','🍓','🎈','💖','🌈']) {
+  const box = $('#confetti');
+  const bao = document.createElement('img'); bao.src = BAO('cheer'); bao.className = 'bao-pop'; box.appendChild(bao); setTimeout(() => bao.remove(), 1800);
+  for (let i = 0; i < 40; i++) {
+    const e = document.createElement('i');
+    e.textContent = emojis[i % emojis.length];
+    e.style.left = Math.random() * 100 + 'vw';
+    e.style.animationDuration = (1.6 + Math.random() * 1.6) + 's';
+    e.style.animationDelay = Math.random() * .5 + 's';
+    box.appendChild(e); setTimeout(() => e.remove(), 4000);
+  }
+}
+const canvasToBlob = (c, type = 'image/png', q) => new Promise(r => c.toBlob(r, type, q));
+async function blobToImage(blob) {
+  if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (_) {} }
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); });
+}
+const urlCache = new Map();
+function blobURL(item) {
+  if (!item || !item.blob) return '';
+  const k = item.id + ':' + item.updated;
+  if (!urlCache.has(k)) urlCache.set(k, URL.createObjectURL(item.blob));
+  return urlCache.get(k);
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c])); }
+
+/* =========================================================== IndexedDB */
+const DB = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('taiwan-passport-2026', 1);
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        const items = db.createObjectStore('items', { keyPath:'id' });
+        items.createIndex('day', 'day');
+        db.createObjectStore('kv');
+      };
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async tx(store, mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction(store, mode); const s = t.objectStore(store);
+      const out = fn(s); t.oncomplete = () => res(out && 'result' in out ? out.result : out); t.onerror = () => rej(t.error);
+    });
+  },
+  put(item) { item.updated = Date.now(); return this.tx('items', 'readwrite', s => s.put(item)); },
+  get(id) { return this.tx('items', 'readonly', s => s.get(id)); },
+  del(id) { return this.tx('items', 'readwrite', s => s.delete(id)); },
+  all() { return this.tx('items', 'readonly', s => s.getAll()); },
+  async byDay(n) { return (await this.all()).filter(i => i.day === n).sort((a, b) => a.created - b.created); },
+  kget(k) { return this.tx('kv', 'readonly', s => s.get(k)); },
+  kset(k, v) { return this.tx('kv', 'readwrite', s => s.put(v, k)); },
+  kdel(k) { return this.tx('kv', 'readwrite', s => s.delete(k)); },
+};
+async function saveItem(item) {
+  item.created = item.created || Date.now();
+  item.synced = false;
+  await DB.put(item);
+  Sync.kick();
+  return item;
+}
+
+/* =========================================================== router */
+const routes = {};
+function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+window.addEventListener('hashchange', render);
+let cleanup = null;
+async function render() {
+  if (cleanup) { try { cleanup(); } catch (_) {} cleanup = null; }
+  const [, name = '', a, b] = (location.hash || '#/').split('/');
+  const fn = routes[name] || routes[''];
+  window.scrollTo(0, 0);
+  document.body.dataset.screen = routes[name] ? name || 'home' : 'home';
+  MapView.on = name === 'map';
+  Buddy.where(routes[name] ? name : '', a && Number(a));
+  await fn(a && Number(a), b);
+}
+function bar(title, sub, back = '#/') {
+  return `<div class="bar"><button class="back" data-go="${back}" aria-label="Back">⬅️</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1><span id="cloud-chip"></span></div>`;
+}
+app.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
+
+/* =========================================================== HOME */
+routes[''] = async () => {
+  const today = taipeiToday();
+  const items = await DB.all();
+  const name = (await DB.kget('name')) || KID;
+  const badges = {}; for (const d of DAYS) badges[d.n] = await DB.kget('badge-' + d.n);
+  app.innerHTML = `<div class="screen">
+    <div class="cover">
+      <div class="kicker">PASSPORT · 護照 · 2026</div>
+      <h1>${esc(name)}'s Taiwan Adventure</h1>
+      <div class="who">7 – 13 December 2026 · 7 days of fun</div>
+      <div class="route">${DAYS.map(d => dayPic(d, 'rpic')).join('')}</div>
+      <div class="sky" aria-hidden="true"><img class="cl c1" src="${ICON('cloud')}" alt=""><img class="cl c2" src="${ICON('cloud')}" alt=""><img class="cl c3" src="${ICON('rainbow')}" alt="">
+        <img class="pl" src="${ICON('plane')}" alt=""><div class="hill"></div><img class="car" src="${ICON('taxi')}" alt=""><img class="tr t1" src="${ICON('big-tree')}" alt=""><img class="tr t2" src="${ICON('pine-tree')}" alt=""></div>
+      ${baoFig('wave', 'bao-cover', 'Bao the bear says hi')}
+      <button class="gear hold" id="gear" aria-label="Grown-ups: hold">⚙️<span class="fill"></span></button>
+      <div class="cloud" id="cloud-chip"></div>
+    </div>
+    <div class="days">${DAYS.map((d, i) => {
+      const cnt = items.filter(x => x.day === d.n).length;
+      return `<button class="day-card ${today === d.n ? 'today' : ''}" style="--c:${d.c};--tilt:${[-1.2, .9, -.6, 1.3, -1, .7, -.8][i]}deg" data-go="#/day/${d.n}">
+        <span class="tape"></span>${today === d.n ? '<span class="today-flag">TODAY</span>' : ''}
+        <div class="num">DAY ${d.n}</div><div class="emo">${dayPic(d)}</div>
+        <h3>${d.title}</h3><div class="date">${d.wd} · ${prettyDate(d.date)}</div>
+        ${badges[d.n] ? '<span class="d-badge" title="Bao badge">⭐</span>' : ''}
+        ${cnt ? `<div class="ink">${cnt}<br>${cnt === 1 ? 'MEMORY' : 'MEMORIES'}</div>` : ''}
+      </button>`; }).join('')}
+      <button class="day-card map-card" style="--c:#1f8a8a;--tilt:1deg" data-go="#/map"><span class="tape"></span>
+        <div class="num">BAO'S MAP</div><div class="emo"><img class="dpic" src="art/taiwan-map.svg" alt="" style="border-radius:14px"></div><h3>Where are we?</h3><div class="date">${esc(MapView.nowNext())}</div></button>
+    </div>
+    <div class="home-actions">
+      <button class="btn" data-go="#/book">📖 My Memory Book</button>
+      <button class="btn teal" data-go="#/match">🃏 Memory Game</button>
+      <button class="btn gold" data-go="#/rewards">🏆 My Treasure Chest</button>
+    </div>
+  </div>`;
+  holdToOpen($('#gear'), () => go('#/parent'));
+  $('.bao-cover').onclick = () => Buddy.show();
+  Sync.paintChip();
+};
+function holdToOpen(btn, fn) {
+  let t, start;
+  const fill = btn.querySelector('.fill');
+  const down = e => { e.preventDefault(); start = Date.now(); fill.style.transition = 'width 2s linear'; fill.style.width = '100%'; t = setTimeout(fn, 2000); };
+  const up = () => { clearTimeout(t); fill.style.transition = 'none'; fill.style.width = '0'; if (Date.now() - start < 300) toast('Grown-ups: hold for 2 seconds'); };
+  btn.addEventListener('pointerdown', down); btn.addEventListener('pointerup', up); btn.addEventListener('pointerleave', up);
+}
+
+/* =========================================================== DAY */
+routes.day = async n => {
+  const d = dayOf(n); if (!d) return go('#/');
+  const items = await DB.byDay(n);
+  const drawings = items.filter(i => i.type === 'drawing');
+  const stamps = items.filter(i => i.type === 'stamp');
+  const journal = items.find(i => i.type === 'journal');
+  const board = items.find(i => i.type === 'board');
+  const bingo = items.find(i => i.type === 'bingo');
+  const found = ((await DB.kget('bingo-' + n)) || []).filter(Boolean).length;
+  app.innerHTML = `<div class="screen" style="--c:${d.c}">
+    ${bar(`Day ${d.n}`, `${d.wd} · ${prettyDate(d.date)}`)}
+    <div class="day-hero"><div class="big">${dayPic(d)}</div><h2>${d.title}</h2><div class="zh">${d.zh}</div>
+      <div class="places">${d.places.map(p => `<span>📍 ${esc(p)}</span>`).join('')}</div></div>
+    <div class="bao-says">${baoFig(n === 7 ? 'think' : 'cheer', '', 'Bao')}<p>${esc(d.say)}</p></div>
+    ${await missionHTML(n)}
+    <div class="acts">
+      <button class="act" data-go="#/draw/${n}/new"><span class="i">🖍️</span><b>Draw</b><span>${esc(d.prompts[0])}</span>${drawings.length ? `<span class="count">${drawings.length}</span>` : ''}</button>
+      <button class="act" data-go="#/stamp/${n}"><span class="i">📷</span><b>Stamp Maker</b><span>Take a photo and turn it into a stamp or sticker</span>${stamps.length ? `<span class="count">${stamps.length}</span>` : ''}</button>
+      <button class="act" data-go="#/board/${n}"><span class="i">🗂️</span><b>Sticker Page</b><span>Stick your stamps on today's page</span>${board ? '<span class="count">✓</span>' : ''}</button>
+      <button class="act" data-go="#/bingo/${n}"><span class="i">🎯</span><b>Car Bingo</b><span>Spot things out of the window!</span>${found ? `<span class="count">${found}/9</span>` : ''}</button>
+      <button class="act" data-go="#/journal/${n}"><span class="i">😊</span><b>My Day</b><span>How was today? Faces, weather, best thing</span>${journal ? '<span class="count">✓</span>' : ''}</button>
+      <button class="act" data-go="#/match"><span class="i">🃏</span><b>Memory Game</b><span>Find the matching pairs</span></button>
+      <button class="act" data-go="#/map/${n}"><span class="i">🗺️</span><b>Bao's Map</b><span>Where do we go on Day ${n}?</span></button>
+    </div>
+    ${drawings.length ? `<div class="shelf"><h3>🖍️ My drawings</h3><div class="thumbs">${drawings.map(i => `<button class="thumb" style="background-image:url(${blobURL(i)})" data-go="#/draw/${n}/${i.id}"></button>`).join('')}</div></div>` : ''}
+    ${stamps.length ? `<div class="shelf"><h3>📷 My stamps</h3><div class="thumbs">${stamps.map(i => `<div class="thumb sq" style="background-image:url(${blobURL(i)})"><button class="x" data-del="${i.id}" aria-label="Delete">✕</button></div>`).join('')}</div></div>` : ''}
+  </div>`;
+  $('.bao-says').onclick = () => Buddy.show();
+  $$('[data-del]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    if (!confirm('Throw away this stamp?')) return;
+    const it = await DB.get(b.dataset.del);
+    await DB.del(b.dataset.del);
+    if (it && it.photoId) await DB.del(it.photoId);
+    render();
+  });
+  Sync.paintChip();
+};
+
+/* =========================================================== DRAW PAD */
+class Pad {
+  constructor(canvas, w, h, bg = '#fffdf7') {
+    Object.assign(this, { canvas, w, h, bg, strokes:[], redo:[], cur:null, penSeen:false, bgImg:null, mirror:false, page:null, mask:null, top:null, regions:new Map() });
+    canvas.width = w; canvas.height = h;
+    this.ctx = canvas.getContext('2d');
+    this.tool = { kind:'crayon', color:COLORS[1], size:2 };
+    const opt = { passive:false };
+    canvas.addEventListener('pointerdown', e => this.down(e), opt);
+    canvas.addEventListener('pointermove', e => this.move(e), opt);
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => canvas.addEventListener(t, e => this.up(e), opt));
+    canvas.addEventListener('touchstart', e => { if (this.penSeen || e.touches.length === 1) e.preventDefault(); }, opt);
+    this.redraw();
+  }
+  pt(e) {
+    const r = this.canvas.getBoundingClientRect();
+    const p = e.pointerType === 'pen' ? (e.pressure || .5) : .55;
+    return [(e.clientX - r.left) * this.w / r.width, (e.clientY - r.top) * this.h / r.height, p];
+  }
+  down(e) {
+    if (e.pointerType === 'pen') this.penSeen = true;
+    else if (e.pointerType === 'touch' && this.penSeen) return;   // palm rejection once the Pencil is used
+    e.preventDefault();
+    if (this.tool.kind === 'fill') {
+      if (!this.mask) { toast('Pick a colouring page first 🎨'); return; }
+      const [x, y] = this.pt(e), s = { kind:'fill', color:this.tool.color, size:0, pts:[[Math.round(x), Math.round(y), 0]] };
+      if (this.paintFill(this.ctx, s)) { this.strokes.push(s); this.redo = []; this.onchange && this.onchange(); }
+      return;
+    }
+    try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    this.cur = { ...this.tool, mirror:this.mirror, pts:[this.pt(e)], id:e.pointerId };
+    this.drawSeg(this.ctx, this.cur, 0);
+  }
+  move(e) {
+    if (!this.cur || e.pointerId !== this.cur.id) return;
+    e.preventDefault();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of (evs.length ? evs : [e])) {
+      this.cur.pts.push(this.pt(ev));
+      this.drawSeg(this.ctx, this.cur, this.cur.pts.length - 2);
+    }
+  }
+  up(e) {
+    if (!this.cur || e.pointerId !== this.cur.id) return;
+    this.strokes.push({ kind:this.cur.kind, color:this.cur.color, size:this.cur.size, ...(this.cur.mirror ? { mirror:true } : {}), pts:this.cur.pts.map(p => p.map(v => Math.round(v * 10) / 10)) });
+    this.redo = []; this.cur = null; this.onchange && this.onchange();
+  }
+  drawSeg(ctx, s, i) {
+    const pts = s.pts; if (i < 0) i = 0;
+    const a = pts[i], b = pts[i + 1] || pts[i];
+    this.drawOne(ctx, s, a, b, i);
+    if (s.mirror) this.drawOne(ctx, s, [this.w - a[0], a[1], a[2]], [this.w - b[0], b[1], b[2]], i);
+  }
+  drawOne(ctx, s, a, b, i) {
+    const base = [6, 14, 30][s.size] || 14;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (s.kind === 'eraser') { ctx.strokeStyle = this.bg; ctx.lineWidth = base * 2.2; line(ctx, a, b); }
+    else if (s.kind === 'pencil') { ctx.strokeStyle = s.color; ctx.lineWidth = base * .35 * (.4 + b[2] * 1.2); line(ctx, a, b); }
+    else if (s.kind === 'brush') { ctx.strokeStyle = s.color; ctx.lineWidth = base * 1.4 * (.35 + b[2] * 1.1); line(ctx, a, b); }
+    else if (s.kind === 'rainbow') { ctx.strokeStyle = `hsl(${(i * 7) % 360} 90% 66%)`; ctx.lineWidth = base * 1.25; line(ctx, a, b); }
+    else if (s.kind === 'sparkle') {
+      ctx.strokeStyle = s.color; ctx.shadowColor = '#fff6c8'; ctx.shadowBlur = base * .8; ctx.lineWidth = base * .8; line(ctx, a, b);
+      if (i % 4 === 0) {   // little stars scattered along the stroke (same every redraw)
+        const r = base * (.45 + (Math.abs(Math.sin(i * 7.3)) * .5)), ox = Math.sin(i * 12.9898) * base * 1.6, oy = Math.cos(i * 78.233) * base * 1.6;
+        ctx.shadowBlur = 0; ctx.fillStyle = i % 8 ? '#ffffff' : '#ffe597'; ctx.beginPath();
+        const x = b[0] + ox, y = b[1] + oy, k = r * .3;
+        ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x + k, y - k, x + r, y); ctx.quadraticCurveTo(x + k, y + k, x, y + r);
+        ctx.quadraticCurveTo(x - k, y + k, x - r, y); ctx.quadraticCurveTo(x - k, y - k, x, y - r); ctx.fill();
+      }
+    }
+    else { // crayon: waxy, a bit grainy
+      ctx.strokeStyle = s.color; const w = base * (.55 + b[2] * .9);
+      ctx.globalAlpha = .9; ctx.lineWidth = w; line(ctx, a, b);
+      ctx.globalAlpha = .35; ctx.lineWidth = Math.max(1, w * .25);
+      const seed = (a[0] * 7 + a[1] * 13) % 1;
+      for (let k = 0; k < 3; k++) {
+        const ox = (Math.sin((a[0] + k * 31) * .7) + seed - .5) * w * .45, oy = (Math.cos((a[1] + k * 17) * .7) - .2) * w * .45;
+        ctx.strokeStyle = k === 1 ? this.bg : s.color;
+        line(ctx, [a[0] + ox, a[1] + oy], [b[0] + ox, b[1] + oy]);
+      }
+    }
+    ctx.restore();
+    function line(c, p, q) { c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0] + .01, q[1]); c.stroke(); }
+  }
+  redraw() {
+    const c = this.ctx; c.save(); c.globalAlpha = 1; c.fillStyle = this.bg; c.fillRect(0, 0, this.w, this.h); c.restore();
+    if (this.bgImg) drawCover(c, this.bgImg, 0, 0, this.w, this.h, .35);
+    for (const s of this.strokes) {
+      if (s.kind === 'fill') { this.paintFill(c, s); continue; }
+      for (let i = 0; i < Math.max(1, s.pts.length - 1); i++) this.drawSeg(c, s, i);
+    }
+  }
+  // Colouring page: the line art sits on its own canvas above the drawing (multiply), so colour always stays under the lines
+  async setPage(slug) {
+    this.page = slug || null; this.mask = null; this.regions.clear();
+    if (this.top) { this.top.remove(); this.top = null; }
+    if (slug) {
+      const img = await loadImg(`art/color/${slug}.svg`);
+      const top = document.createElement('canvas'); top.width = this.w; top.height = this.h; top.className = 'pad-top';
+      const t = top.getContext('2d'), S = Math.min(this.w, this.h) * .94;
+      t.fillStyle = '#ffffff'; t.fillRect(0, 0, this.w, this.h); t.drawImage(img, (this.w - S) / 2, (this.h - S) / 2, S, S);
+      const d = t.getImageData(0, 0, this.w, this.h).data, m = new Uint8Array(this.w * this.h);
+      for (let i = 0; i < m.length; i++) m[i] = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] < 600 ? 1 : 0;   // the lines are walls
+      this.mask = m; this.canvas.after(top); this.top = top;
+    }
+    this.redraw();
+  }
+  region(x, y) {
+    const { w, h, mask } = this, key = x + ',' + y;
+    if (this.regions.has(key)) return this.regions.get(key);
+    let seed = -1;   // tapped right on a line? use the nearest open pixel
+    for (let r = 0; r <= 8 && seed < 0; r++) for (let dy = -r; dy <= r && seed < 0; dy++) for (let dx = -r; dx <= r; dx++) {
+      const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h && !mask[Y * w + X]) { seed = Y * w + X; break; }
+    }
+    if (seed < 0) return null;
+    const reg = new Uint8Array(w * h), stack = [seed]; reg[seed] = 1;
+    while (stack.length) {
+      const i = stack.pop(), X = i % w;
+      for (const j of [X > 0 ? i - 1 : -1, X < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < reg.length && !reg[j] && !mask[j]) { reg[j] = 1; stack.push(j); }
+    }
+    for (let pass = 0; pass < 3; pass++) {   // grow under the line edge so no white rim shows
+      const add = [];
+      for (let i = w; i < reg.length - w; i++) if (!reg[i] && (reg[i - 1] || reg[i + 1] || reg[i - w] || reg[i + w])) add.push(i);
+      for (const i of add) reg[i] = 1;
+    }
+    if (this.regions.size > 24) this.regions.delete(this.regions.keys().next().value);
+    this.regions.set(key, reg); return reg;
+  }
+  paintFill(ctx, s) {
+    if (!this.mask) return false;
+    const reg = this.region(s.pts[0][0], s.pts[0][1]); if (!reg) return false;
+    const img = ctx.getImageData(0, 0, this.w, this.h), d = img.data, c = s.color.replace('#', '');
+    const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+    for (let i = 0; i < reg.length; i++) if (reg[i]) { const k = i * 4; d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255; }
+    ctx.putImageData(img, 0, 0); return true;
+  }
+  flat() {   // the picture as saved: drawing plus the colouring page's lines
+    if (!this.top) return this.canvas;
+    const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;
+    const x = c.getContext('2d'); x.drawImage(this.canvas, 0, 0); x.globalCompositeOperation = 'multiply'; x.drawImage(this.top, 0, 0); return c;
+  }
+  undo() { if (this.strokes.length) { this.redo.push(this.strokes.pop()); this.redraw(); this.onchange && this.onchange(); } }
+  redoIt() { if (this.redo.length) { this.strokes.push(this.redo.pop()); this.redraw(); this.onchange && this.onchange(); } }
+  clear() { this.redo = this.strokes.splice(0).reverse(); this.redraw(); this.onchange && this.onchange(); }
+}
+function drawCover(ctx, img, x, y, w, h, alpha = 1) {
+  const s = Math.max(w / img.width, h / img.height), iw = img.width * s, ih = img.height * s;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); ctx.restore();
+}
+function drawContain(ctx, img, x, y, w, h) {
+  const s = Math.min(w / img.width, h / img.height), iw = img.width * s, ih = img.height * s;
+  ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
+  return { x:x + (w - iw) / 2, y:y + (h - ih) / 2, w:iw, h:ih };
+}
+function toolbarHTML(opt = {}) {
+  const pen = (k, ico, label, at) => { const open = (opt.pens || []).includes(k);
+    return `<button class="tool ${open ? '' : 'locked'}" data-kind="${k}" ${open ? '' : `data-lock="${at}"`}><img src="${ICON(ico)}" alt="">${open ? '' : '<i class="lk">🔒</i>'}<small>${label}</small></button>`; };
+  return `<div class="tools">
+    ${COLORS.map((c, i) => `<button class="swatch ${i === 1 ? 'on' : ''}" style="background:${c}" data-color="${c}" aria-label="colour"></button>`).join('')}
+  </div>
+  <div class="tools">
+    <button class="tool on" data-kind="crayon">🖍️<small>Crayon</small></button>
+    <button class="tool" data-kind="pencil">✏️<small>Pencil</small></button>
+    <button class="tool" data-kind="brush">🖌️<small>Paint</small></button>
+    <button class="tool" data-kind="eraser">🧽<small>Rubber</small></button>
+    ${opt.fill ? '<button class="tool" data-kind="fill">🪣<small>Fill</small></button>' : ''}
+    ${opt.pens ? pen('rainbow', 'rainbow', 'Rainbow', 3) + pen('sparkle', 'star', 'Sparkle', 5) : ''}
+    <button class="tool" data-act="mirror"><img src="${ICON('butterfly')}" alt=""><small>Mirror</small></button>
+    <div class="sizes">${[0, 1, 2].map(s => `<button data-size="${s}" class="${s === 1 ? 'on' : ''}"><i style="width:${[8, 16, 28][s]}px;height:${[8, 16, 28][s]}px"></i></button>`).join('')}</div>
+    <span class="spacer"></span>
+    <button class="tool" data-act="undo">↩️<small>Undo</small></button>
+    <button class="tool" data-act="redo">↪️<small>Redo</small></button>
+    <button class="tool" data-act="clear">🗑️<small>Clear</small></button>
+  </div>`;
+}
+function wireToolbar(root, pad) {
+  $$('[data-color]', root).forEach(b => b.onclick = () => { $$('[data-color]', root).forEach(x => x.classList.remove('on')); b.classList.add('on'); pad.tool.color = b.dataset.color; if (pad.tool.kind === 'eraser') selectKind('crayon'); });
+  const selectKind = k => { pad.tool.kind = k; $$('[data-kind]', root).forEach(x => x.classList.toggle('on', x.dataset.kind === k)); };
+  $$('[data-kind]', root).forEach(b => b.onclick = () => b.dataset.lock
+    ? toast(`Earn ${b.dataset.lock} Bao badges to unlock this pen! 🔒`, 3000) : selectKind(b.dataset.kind));
+  const mir = $('[data-act=mirror]', root);
+  if (mir) mir.onclick = () => { pad.mirror = !pad.mirror; mir.classList.toggle('on', pad.mirror); toast(pad.mirror ? 'Mirror on: both sides draw together 🦋' : 'Mirror off'); };
+  $$('[data-size]', root).forEach(b => b.onclick = () => { $$('[data-size]', root).forEach(x => x.classList.remove('on')); b.classList.add('on'); pad.tool.size = +b.dataset.size; });
+  $('[data-act=undo]', root).onclick = () => pad.undo();
+  $('[data-act=redo]', root).onclick = () => pad.redoIt();
+  $('[data-act=clear]', root).onclick = () => { if (pad.strokes.length && confirm('Start again with a clean page?')) pad.clear(); };
+}
+
+routes.draw = async (n, id) => {
+  const d = dayOf(n); if (!d) return go('#/');
+  let item = id && id !== 'new' ? await DB.get(id) : null;
+  let pi = item ? item.prompt : ((await DB.byDay(n)).filter(i => i.type === 'drawing').length % d.prompts.length);
+  app.innerHTML = `<div class="screen draw-wrap" style="--c:${d.c}">
+    ${bar('Draw', `Day ${n} · ${d.title}`, `#/day/${n}`)}
+    <div class="prompt"><img class="bao-mini" src="${BAO('think')}" alt=""><span id="ptxt">${esc(d.prompts[pi])}</span><button id="pnext" aria-label="Another idea">🔄</button>
+      <button class="btn small gold" id="pages">🎨 Colour a picture</button></div>
+    <div class="draw-main"><div class="canvas-box"><canvas id="pad"></canvas></div>
+    <div class="side">${toolbarHTML({ fill:true, pens:await Rewards.pens() })}
+    <div class="tools"><span class="spacer"></span><button class="btn teal" id="save">💾 Save</button></div></div></div>
+  </div>`;
+  const pad = new Pad($('#pad'), 1600, 1200);
+  if (item && item.strokes) { pad.strokes = item.strokes; pad.redraw(); }
+  if (item && item.page) await pad.setPage(item.page);
+  wireToolbar(app, pad);
+  $('#pages').onclick = () => {
+    const box = document.createElement('div'); box.className = 'pages-pick';
+    box.innerHTML = `<div class="pp-card"><h3>Pick a picture to colour</h3><div class="pp-grid">
+      <button data-page=""><span class="blank">📄</span><small>Blank page</small></button>
+      ${COLOR_PAGES.map(p => `<button data-page="${p}"><img src="art/color/${p}.svg" alt=""><small>${p.replace(/-/g, ' ')}</small></button>`).join('')}</div>
+      <button class="btn ghost small" data-page="x">Close</button></div>`;
+    document.body.appendChild(box);
+    box.onclick = async e => {
+      const b = e.target.closest('[data-page]'); if (!b && e.target !== box) return;
+      box.remove(); if (!b || b.dataset.page === 'x') return;
+      if (pad.strokes.length && !confirm('Start a new picture? This drawing will be cleared.')) return;
+      pad.strokes = []; pad.redo = []; await pad.setPage(b.dataset.page || null); dirty = !!b.dataset.page;
+      if (b.dataset.page) { $$('[data-kind]', app).forEach(x => x.classList.toggle('on', x.dataset.kind === 'fill')); pad.tool.kind = 'fill'; toast('Tap a space to fill it with colour! 🪣'); }
+    };
+  };
+  let dirty = false; pad.onchange = () => dirty = true;
+  $('#pnext').onclick = () => { pi = (pi + 1) % d.prompts.length; $('#ptxt').textContent = d.prompts[pi]; };
+  const save = async (quiet) => {
+    if (!pad.strokes.length) return;
+    const blob = await canvasToBlob(pad.flat(), 'image/png');
+    item = item || { id:'draw-' + uid(), day:n, type:'drawing' };
+    Object.assign(item, { blob, strokes:pad.strokes, page:pad.page, prompt:pi, promptText:d.prompts[pi], name:`drawing-${item.id.slice(5)}.png` });
+    await saveItem(item); dirty = false;
+    if (!quiet) { confetti(['🖍️', '⭐', d.emoji, '🎨']); toast('Saved in your passport! ⭐'); setTimeout(() => go(`#/day/${n}`), 900); }
+  };
+  $('#save').onclick = () => { if (!pad.strokes.length) return toast('Draw something first! 🖍️'); save(false); };
+  // autosave when leaving
+  cleanup = () => { if (dirty && pad.strokes.length) save(true); };
+};
+
+/* =========================================================== STAMP MAKER */
+const SHAPES = [['stamp', '📮'], ['circle', '⚪'], ['heart', '❤️'], ['star', '⭐'], ['cloud', '☁️']];
+routes.stamp = async n => {
+  const d = dayOf(n); if (!d) return go('#/');
+  const st = { img:null, file:null, shape:'stamp', label:d.places[0], zoom:1, ox:0, oy:0 };
+  app.innerHTML = `<div class="screen" style="--c:${d.c}">
+    ${bar('Stamp Maker', `Day ${n} · ${d.title}`, `#/day/${n}`)}
+    <div id="stage-area"></div>
+  </div>`;
+  const area = $('#stage-area');
+  const showStart = () => {
+    area.innerHTML = `<div class="panel big-cam">
+      <div class="lens">📷</div>
+      <h2 style="font-family:var(--display);font-size:34px">Take a photo for your passport!</h2>
+      <div class="row" style="justify-content:center"><button class="btn" id="cam">📸 Take photo</button><button class="btn ghost" id="pick">🖼️ Choose a photo</button></div>
+    </div>`;
+    $('#cam').onclick = () => pickImage('#cam-input');
+    $('#pick').onclick = () => pickImage('#pick-input');
+  };
+  const pickImage = sel => {
+    const inp = $(sel); inp.value = '';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      st.file = f; st.img = await blobToImage(f); st.zoom = 1; st.ox = st.oy = 0; showEditor();
+    };
+    inp.click();
+  };
+  const showEditor = () => {
+    area.innerHTML = `<div class="stamp-grid">
+      <div class="stamp-stage"><canvas id="sc"></canvas></div>
+      <div class="panel">
+        <h4>1. Pick a shape</h4><div class="opts">${SHAPES.map(([k, e]) => `<button class="opt ${k === st.shape ? 'on' : ''}" data-shape="${k}">${e}</button>`).join('')}</div>
+        <h4>2. Where are you?</h4><div class="opts">${d.places.map(p => `<button class="opt txt ${p === st.label ? 'on' : ''}" data-label="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+        <h4>3. Zoom (drag the photo to move it)</h4><input type="range" id="zoom" min="1" max="3" step="0.01" value="${st.zoom}">
+        <div class="row"><button class="btn ghost small" id="again">📸 New photo</button><span class="spacer"></span><button class="btn teal" id="ok">✅ Make my stamp!</button></div>
+      </div></div>`;
+    const c = $('#sc'); c.width = 900; c.height = 1080;
+    const paint = () => renderStamp(c.getContext('2d'), st, d, c.width, c.height);
+    paint();
+    $$('[data-shape]').forEach(b => b.onclick = () => { st.shape = b.dataset.shape; $$('[data-shape]').forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    $$('[data-label]').forEach(b => b.onclick = () => { st.label = b.dataset.label; $$('[data-label]').forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    $('#zoom').oninput = e => { st.zoom = +e.target.value; paint(); };
+    let drag = null;
+    c.onpointerdown = e => { drag = [e.clientX, e.clientY, st.ox, st.oy]; c.setPointerCapture(e.pointerId); };
+    c.onpointermove = e => { if (!drag) return; const r = c.getBoundingClientRect(), k = c.width / r.width; st.ox = drag[2] + (e.clientX - drag[0]) * k; st.oy = drag[3] + (e.clientY - drag[1]) * k; paint(); };
+    c.onpointerup = c.onpointercancel = () => drag = null;
+    $('#again').onclick = () => pickImage('#cam-input');
+    $('#ok').onclick = async () => {
+      $('#ok').disabled = true;
+      const out = document.createElement('canvas'); out.width = 900; out.height = 1080;
+      renderStamp(out.getContext('2d'), st, d, 900, 1080, true);
+      const trimmed = trimCanvas(out);
+      const blob = await canvasToBlob(trimmed, 'image/png');
+      const stamp = { id:'stamp-' + uid(), day:n, type:'stamp', blob, shape:st.shape, label:st.label, name:`stamp-${st.label.replace(/[^\w]+/g, '-')}-${Date.now()}.png` };
+      const photo = { id:'photo-' + uid(), day:n, type:'photo', blob:await shrinkPhoto(st.img, st.file), name:`photo-${Date.now()}.jpg`, label:st.label };
+      stamp.photoId = photo.id;
+      await saveItem(photo); await saveItem(stamp);
+      // drop the new stamp onto today's sticker page automatically
+      const placed = (await DB.kget('board-' + n)) || [];
+      placed.push({ ref:stamp.id, x:.3 + Math.random() * .4, y:.3 + Math.random() * .45, s:.34, r:(Math.random() * 16 - 8) });
+      await DB.kset('board-' + n, placed);
+      confetti(['📮', '⭐', d.emoji, '📸']); toast('New stamp! It\'s on your sticker page too 🗂️');
+      setTimeout(() => go(`#/day/${n}`), 1000);
+    };
+  };
+  showStart();
+};
+async function shrinkPhoto(img, file) {
+  const max = 2400, s = Math.min(1, max / Math.max(img.width, img.height));
+  if (s === 1 && file && /jpe?g/i.test(file.type)) return file;
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return canvasToBlob(c, 'image/jpeg', .88);
+}
+function shapePath(ctx, shape, x, y, w, h) {
+  const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2;
+  ctx.beginPath();
+  if (shape === 'circle') ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  else if (shape === 'heart') {
+    const s = r * 1.05, top = cy - s * .55;
+    ctx.moveTo(cx, cy + s * .9);
+    ctx.bezierCurveTo(cx - s * 1.5, cy - s * .1, cx - s * .9, top - s * .75, cx, top);
+    ctx.bezierCurveTo(cx + s * .9, top - s * .75, cx + s * 1.5, cy - s * .1, cx, cy + s * .9);
+  } else if (shape === 'star') {
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .5 : r * 1.02; ctx[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  } else if (shape === 'cloud') {
+    const bumps = [[-.55, .15, .42], [-.2, -.25, .5], [.25, -.2, .45], [.58, .12, .38], [0, .25, .5]];
+    bumps.forEach(([bx, by, br]) => { ctx.moveTo(cx + bx * r + br * r, cy + by * r); ctx.arc(cx + bx * r, cy + by * r, br * r, 0, Math.PI * 2); });
+  } else ctx.rect(x, y, w, h);
+  ctx.closePath();
+}
+function renderStamp(ctx, st, d, W, H, final = false) {
+  ctx.clearRect(0, 0, W, H);
+  const fontD = `${FONT_D}, sans-serif`;
+  if (st.shape === 'stamp') {
+    // perforated postage stamp
+    const m = 30, pr = 18;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = '#fffdf6'; ctx.fillRect(m, m, W - 2 * m, H - 2 * m); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+    for (let x = m; x <= W - m; x += pr * 2.4) { dot(x, m); dot(x, H - m); }
+    for (let y = m; y <= H - m; y += pr * 2.4) { dot(m, y); dot(W - m, y); }
+    ctx.restore();
+    function dot(x, y) { ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.fill(); }
+    const ix = m + 46, iy = m + 46, iw = W - 2 * ix, ih = H - iy - 230;
+    photo(ix, iy, iw, ih, 'rect');
+    ctx.strokeStyle = d.c; ctx.lineWidth = 6; ctx.strokeRect(ix, iy, iw, ih);
+    ctx.fillStyle = d.c; ctx.font = `700 58px ${fontD}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    fitText(st.label.toUpperCase(), ix, iy + ih + 82, iw - 150, 58, 700);
+    ctx.fillStyle = '#5a5070'; ctx.font = `500 34px ${fontD}`;
+    ctx.fillText(`TAIWAN · ${prettyDate(d.date).toUpperCase()}`, ix, iy + ih + 132);
+    ctx.textAlign = 'right'; ctx.fillStyle = d.c; ctx.font = `700 64px ${fontD}`; ctx.fillText(`NT$${d.n}`, ix + iw, iy + ih + 84);
+    // little postmark
+    ctx.save(); ctx.translate(ix + iw - 120, iy + 120); ctx.rotate(-.3); ctx.globalAlpha = .75;
+    ctx.strokeStyle = '#2b2340'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, 92, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 76, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#2b2340'; ctx.textAlign = 'center'; ctx.font = `700 30px ${fontD}`; ctx.fillText('DAY ' + d.n, 0, -6); ctx.font = `500 22px ${fontD}`; ctx.fillText('台灣 2026', 0, 26);
+    ctx.restore();
+    return;
+  }
+  // sticker shapes with a thick white die-cut border
+  const pad = 70, sz = Math.min(W, H - 160) - pad * 2, x = (W - sz) / 2, y = pad;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
+  ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineWidth = 56;
+  shapePath(ctx, st.shape, x, y, sz, sz); ctx.stroke(); ctx.fill(); ctx.restore();
+  photo(x, y, sz, sz, st.shape);
+  // ribbon label
+  const ry = y + sz + 40, rw = Math.min(W - 80, 120 + st.label.length * 30);
+  ctx.save(); ctx.translate(W / 2, ry); ctx.rotate(-.03);
+  ctx.fillStyle = d.c; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-rw / 2, -46, rw, 92, 46) : ctx.rect(-rw / 2, -46, rw, 92); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `700 44px ${fontD}`; ctx.fillText(st.label, 0, 2, rw - 40); ctx.restore();
+
+  function photo(px, py, pw, ph, shape) {
+    if (!st.img) return;
+    ctx.save(); shapePath(ctx, shape, px, py, pw, ph); ctx.clip();
+    const s = Math.max(pw / st.img.width, ph / st.img.height) * st.zoom, iw = st.img.width * s, ih = st.img.height * s;
+    ctx.drawImage(st.img, px + (pw - iw) / 2 + st.ox, py + (ph - ih) / 2 + st.oy, iw, ih);
+    ctx.restore();
+  }
+  function fitText(t, x, y, maxW, size, wt) {
+    let s = size; ctx.font = `${wt} ${s}px ${fontD}`;
+    while (ctx.measureText(t).width > maxW && s > 26) { s -= 2; ctx.font = `${wt} ${s}px ${fontD}`; }
+    ctx.fillText(t, x, y);
+  }
+}
+function trimCanvas(c) {
+  const ctx = c.getContext('2d'), { width:w, height:h } = c, data = ctx.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (data[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 <= x0) return c;
+  x0 = Math.max(0, x0 - 6); y0 = Math.max(0, y0 - 6); x1 = Math.min(w, x1 + 6); y1 = Math.min(h, y1 + 6);
+  const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0;
+  o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+
+/* =========================================================== STICKER BOARD */
+routes.board = async n => {
+  const d = dayOf(n); if (!d) return go('#/');
+  const items = await DB.byDay(n);
+  const stamps = items.filter(i => i.type === 'stamp');
+  const byId = Object.fromEntries(stamps.map(s => [s.id, s]));
+  let placed = ((await DB.kget('board-' + n)) || []).filter(p => p.emoji || p.icon || p.bao || byId[p.ref]);
+  let sel = -1, dirty = false;
+  const icons = [...new Set(d.bingo.map(b => b[1]).concat(['Star', 'Heart', 'Rainbow'], await Rewards.stickers()))];
+  const emojis = EXTRA_STICKERS.filter(e => !['⭐','❤️','🌈'].includes(e));
+  app.innerHTML = `<div class="screen" style="--c:${d.c}">
+    ${bar('Sticker Page', `Day ${n} · ${d.title}`, `#/day/${n}`)}
+    <div class="board-wrap">
+      <div><div class="board" id="board"><div class="btitle">Day ${n} · ${esc(d.title)} ${d.emoji}</div></div>
+        <div class="sel-tools" id="seltools"></div></div>
+      <div class="tray">
+        <h4>📷 My stamps</h4>
+        <div class="grid">${stamps.map(s => `<button data-add="${s.id}" style="background-image:url(${blobURL(s)})"></button>`).join('') || '<p class="note" style="grid-column:1/-1">Make stamps with the camera first!</p>'}
+        </div>
+        <h4>🐻 Bao stickers</h4>
+        <div class="grid">${['wave', 'cheer', 'think', 'sleepy'].map(p => `<button data-bao="${p}" style="background-image:url(${BAO(p)})"></button>`).join('')}</div>
+        <h4>✨ Stickers</h4>
+        <div class="grid">${icons.map(t => `<button data-icon="${slug(t)}" style="background-image:url(${ICON(t)})" aria-label="${esc(t)}"></button>`).join('')}${emojis.map(e => `<button data-emo="${e}">${e}</button>`).join('')}</div>
+        <div style="margin-top:16px"><button class="btn teal" id="done" style="width:100%">💾 Save page</button></div>
+      </div>
+    </div></div>`;
+  const board = $('#board');
+  const paint = () => {
+    $$('.stk', board).forEach(e => e.remove());
+    placed.forEach((p, i) => {
+      const el = document.createElement('div'); el.className = 'stk' + (i === sel ? ' sel' : ''); el.dataset.i = i;
+      el.style.width = (p.s * 100) + '%'; el.style.left = (p.x * 100) + '%'; el.style.top = (p.y * 100) + '%';
+      el.style.transform = `translate(-50%,-50%) rotate(${p.r}deg)`;
+      if (p.emoji) { el.innerHTML = `<span class="e">${p.emoji}</span>`; }
+      else if (p.bao) el.innerHTML = `<img src="${BAO(p.bao)}" alt="">`;
+      else if (p.icon) el.innerHTML = `<img src="${ICON(p.icon)}" alt="">`;
+      else el.innerHTML = `<img src="${blobURL(byId[p.ref])}" alt="">`;
+      board.appendChild(el);
+      if (p.emoji) { const e = el.firstChild; const fit = () => e.style.fontSize = (board.clientWidth * p.s * .85) + 'px'; fit(); }
+    });
+    $('#seltools').innerHTML = sel >= 0 ? `
+      <button class="tool" data-t="small">➖<small>Smaller</small></button><button class="tool" data-t="big">➕<small>Bigger</small></button>
+      <button class="tool" data-t="left">↺<small>Turn</small></button><button class="tool" data-t="right">↻<small>Turn</small></button>
+      <button class="tool" data-t="front">⬆️<small>On top</small></button><button class="tool" data-t="del">🗑️<small>Remove</small></button>` : '<p class="note">Tap a sticker in the box to add it. Drag to move it.</p>';
+    $$('[data-t]').forEach(b => b.onclick = () => tweak(b.dataset.t));
+  };
+  const tweak = t => {
+    const p = placed[sel]; if (!p) return;
+    if (t === 'small') p.s = Math.max(.08, p.s * .85);
+    if (t === 'big') p.s = Math.min(.95, p.s * 1.18);
+    if (t === 'left') p.r -= 12; if (t === 'right') p.r += 12;
+    if (t === 'front') { placed.push(placed.splice(sel, 1)[0]); sel = placed.length - 1; }
+    if (t === 'del') { placed.splice(sel, 1); sel = -1; }
+    dirty = true; persist(); paint();
+  };
+  const persist = () => DB.kset('board-' + n, placed);
+  $$('[data-add]').forEach(b => b.onclick = () => { placed.push({ ref:b.dataset.add, x:.5, y:.5, s:.34, r:(Math.random() * 12 - 6) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
+  $$('[data-bao]').forEach(b => b.onclick = () => { placed.push({ bao:b.dataset.bao, x:.3 + Math.random() * .4, y:.35 + Math.random() * .4, s:.26, r:(Math.random() * 14 - 7) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
+  $$('[data-icon]').forEach(b => b.onclick = () => { placed.push({ icon:b.dataset.icon, x:.3 + Math.random() * .4, y:.3 + Math.random() * .4, s:.18, r:(Math.random() * 20 - 10) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
+  $$('[data-emo]').forEach(b => b.onclick = () => { placed.push({ emoji:b.dataset.emo, x:.3 + Math.random() * .4, y:.3 + Math.random() * .4, s:.16, r:(Math.random() * 20 - 10) }); sel = placed.length - 1; dirty = true; persist(); paint(); });
+  let drag = null;
+  board.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.stk');
+    if (!el) { sel = -1; paint(); return; }
+    e.preventDefault(); sel = +el.dataset.i; const p = placed[sel];
+    const r = board.getBoundingClientRect();
+    drag = { id:e.pointerId, dx:(e.clientX - r.left) / r.width - p.x, dy:(e.clientY - r.top) / r.height - p.y };
+    board.setPointerCapture(e.pointerId); paint();
+  });
+  board.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const r = board.getBoundingClientRect(), p = placed[sel]; if (!p) return;
+    p.x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width - drag.dx));
+    p.y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height - drag.dy));
+    const el = $(`.stk[data-i="${sel}"]`, board); if (el) { el.style.left = p.x * 100 + '%'; el.style.top = p.y * 100 + '%'; }
+    dirty = true;
+  });
+  const end = () => { if (drag) { drag = null; persist(); } };
+  board.addEventListener('pointerup', end); board.addEventListener('pointercancel', end);
+  const saveBoard = async quiet => {
+    if (!placed.length) return;
+    const c = await renderBoardPage(n, placed, byId);
+    const blob = await canvasToBlob(c, 'image/jpeg', .9);
+    await saveItem({ id:'board-' + n, day:n, type:'board', blob, name:'sticker-page.jpg', created:Date.now() });
+    dirty = false;
+    if (!quiet) { confetti(['🗂️', '⭐', d.emoji]); toast('Sticker page saved! 🗂️'); }
+  };
+  $('#done').onclick = () => placed.length ? saveBoard(false) : toast('Add some stickers first ✨');
+  cleanup = () => { if (dirty) saveBoard(true); };
+  paint();
+};
+async function renderBoardPage(n, placed, byId) {
+  const d = dayOf(n);
+  await fontsReady();
+  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
+  const ctx = c.getContext('2d');
+  paperBG(ctx, '#fffdf7');
+  ctx.fillStyle = '#2b2340'; ctx.textAlign = 'center'; ctx.font = `600 58px ${FONT_D}`;
+  ctx.fillText(`Day ${n} · ${d.title} ${d.emoji}`, PAGE_W / 2, 0.03 * PAGE_H + 58);
+  for (const p of placed) {
+    ctx.save(); ctx.translate(p.x * PAGE_W, p.y * PAGE_H); ctx.rotate(p.r * Math.PI / 180);
+    const w = p.s * PAGE_W;
+    if (p.emoji) { ctx.font = `${w * .85}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.emoji, 0, 0); }
+    else if (p.bao) { const img = await loadImg(BAO(p.bao)); ctx.drawImage(img, -w / 2, -w / 2, w, w); }
+    else if (p.icon) { const img = await loadImg(ICON(p.icon)); ctx.drawImage(img, -w / 2, -w / 2, w, w); }
+    else {
+      const img = await blobToImage(byId[p.ref].blob), h = w * img.height / img.width;
+      ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    }
+    ctx.restore();
+  }
+  return c;
+}
+
+/* =========================================================== BINGO */
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+routes.bingo = async n => {
+  const d = dayOf(n); if (!d) return go('#/');
+  let on = (await DB.kget('bingo-' + n)) || Array(9).fill(false);
+  let had = LINES.filter(l => l.every(i => on[i])).length;
+  app.innerHTML = `<div class="screen" style="--c:${d.c}">
+    ${bar('Car Bingo', `Day ${n} · Spot them out of the window!`, `#/day/${n}`)}
+    <div class="bingo-banner" id="bb"></div>
+    <div class="bingo">${d.bingo.map(([e, en, zh], i) => `<button class="cell ${on[i] ? 'on' : ''}" data-i="${i}"><img class="e" src="${ICON(en)}" alt=""><b>${en}</b><small>${zh}</small><span class="mark">FOUND!</span></button>`).join('')}</div>
+    <div class="row" style="justify-content:center;margin-top:22px"><button class="btn ghost small" id="reset">🔄 New game</button><button class="btn teal" id="save">💾 Save my card</button></div>
+  </div>`;
+  const banner = () => { const k = LINES.filter(l => l.every(i => on[i])).length, f = on.filter(Boolean).length; $('#bb').textContent = f === 9 ? '🏆 FULL CARD! 🏆' : k ? `BINGO! ×${k} 🎉` : `${f} of 9 found`; };
+  banner();
+  $$('.cell').forEach(c => c.onclick = async () => {
+    const i = +c.dataset.i; on[i] = !on[i]; c.classList.toggle('on', on[i]);
+    await DB.kset('bingo-' + n, on);
+    const k = LINES.filter(l => l.every(j => on[j])).length;
+    if (k > had) confetti(['🎯', '🎉', d.bingo[i][0], '⭐']);
+    if (on[i]) { c.classList.remove('wiggle'); void c.offsetWidth; c.classList.add('wiggle'); }
+    if (on.every(Boolean)) confetti(['🏆', '🎉', '⭐', '🥳']);
+    had = k; banner();
+  });
+  $('#reset').onclick = async () => { if (!confirm('Start a new bingo card?')) return; on = Array(9).fill(false); await DB.kset('bingo-' + n, on); render(); };
+  $('#save').onclick = async () => {
+    const c = await renderBingoCard(n, on);
+    await saveItem({ id:'bingo-' + n, day:n, type:'bingo', blob:await canvasToBlob(c, 'image/png'), name:'car-bingo.png', found:on.filter(Boolean).length });
+    toast('Bingo card saved! 🎯');
+  };
+};
+async function renderBingoCard(n, on) {
+  const d = dayOf(n); await fontsReady();
+  const S = 1200, c = document.createElement('canvas'); c.width = S; c.height = S + 140;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fffdf7'; ctx.fillRect(0, 0, S, S + 140);
+  ctx.fillStyle = d.c; ctx.font = `700 70px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText('CAR BINGO ' + d.emoji, S / 2, 92);
+  const g = 30, cw = (S - g * 4) / 3;
+  const pics = await Promise.all(d.bingo.map(b => loadImg(ICON(b[1])).catch(() => null)));
+  d.bingo.forEach(([e, en, zh], i) => {
+    const x = g + (i % 3) * (cw + g), y = 140 + Math.floor(i / 3) * (cw + g);
+    ctx.fillStyle = '#f4ead6'; roundRect(ctx, x, y, cw, cw, 34); ctx.fill();
+    ctx.textBaseline = 'middle';
+    if (pics[i]) ctx.drawImage(pics[i], x + cw * .26, y + cw * .1, cw * .48, cw * .48);
+    else { ctx.font = `${cw * .42}px serif`; ctx.fillText(e, x + cw / 2, y + cw * .4); }
+    ctx.fillStyle = '#2b2340'; ctx.font = `600 40px ${FONT_D}`; ctx.fillText(en, x + cw / 2, y + cw * .74);
+    ctx.font = `400 32px ${FONT_B}`; ctx.fillStyle = '#5a5070'; ctx.fillText(zh, x + cw / 2, y + cw * .87);
+    if (on[i]) { ctx.save(); ctx.translate(x + cw / 2, y + cw / 2); ctx.rotate(-.32); ctx.strokeStyle = d.c; ctx.lineWidth = 14; ctx.globalAlpha = .85; ctx.beginPath(); ctx.arc(0, 0, cw * .42, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = d.c; ctx.font = `700 52px ${FONT_D}`; ctx.fillText('FOUND!', 0, 0); ctx.restore(); }
+    ctx.textBaseline = 'alphabetic'; ctx.fillStyle = d.c;
+  });
+  return c;
+}
+
+/* =========================================================== MEMORY GAME */
+routes.match = async () => {
+  const pool = [...new Set(DAYS.flatMap(d => d.bingo.map(b => b[1])))];
+  const pick = shuffle(pool).slice(0, 8);
+  const cards = shuffle([...pick, ...pick]).map((e, i) => ({ e, i, up:false, done:false }));
+  let open = [], moves = 0, lock = false;
+  const best = await DB.kget('match-best');
+  app.innerHTML = `<div class="screen">
+    ${bar('Memory Game', 'Find all the matching pairs', '#/')}
+    <div class="mem-stats"><span class="chip" id="mv">🔁 Moves: 0</span><span class="chip">🏅 Best: ${best || '—'}</span></div>
+    <div class="mem">${cards.map(c => `<button class="card" data-i="${c.i}"><span class="in"><span class="b">🇹🇼</span><span class="f"><img src="${ICON(c.e)}" alt="${esc(c.e)}"></span></span></button>`).join('')}</div>
+  </div>`;
+  $('.back').onclick = e => { e.stopPropagation(); history.length > 1 ? history.back() : go('#/'); };
+  $$('.card').forEach(el => el.onclick = async () => {
+    const c = cards[+el.dataset.i]; if (lock || c.up || c.done) return;
+    c.up = true; el.classList.add('up'); open.push([c, el]);
+    if (open.length < 2) return;
+    moves++; $('#mv').textContent = '🔁 Moves: ' + moves;
+    const [[a, ea], [b, eb]] = open; open = [];
+    if (a.e === b.e) {
+      a.done = b.done = true; ea.classList.add('done'); eb.classList.add('done');
+      if (cards.every(x => x.done)) {
+        confetti(['🃏', '🎉', '⭐', '🏅']);
+        if (!best || moves < best) { await DB.kset('match-best', moves); toast(`New record: ${moves} moves! 🏅`, 3000); } else toast(`You did it in ${moves} moves! 🎉`, 3000);
+      }
+    } else { lock = true; await sleep(800); a.up = b.up = false; ea.classList.remove('up'); eb.classList.remove('up'); lock = false; }
+  });
+};
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* =========================================================== JOURNAL */
+const MOODS = ['🤩', '😄', '🙂', '😴', '😢'], WEATHER = ['☀️', '⛅', '☁️', '🌧️', '🌫️'];
+routes.journal = async n => {
+  const d = dayOf(n); if (!d) return go('#/');
+  const st = (await DB.kget('journal-' + n)) || { mood:-1, weather:-1, stars:0, strokes:[] };
+  app.innerHTML = `<div class="screen" style="--c:${d.c}">
+    ${bar('My Day', `Day ${n} · ${d.title}`, `#/day/${n}`)}
+    <div class="jgrid">
+      <div class="jbox"><h4>How do I feel?</h4><div class="faces" id="mood">${MOODS.map((m, i) => `<button data-i="${i}" class="${st.mood === i ? 'on' : ''}">${m}</button>`).join('')}</div></div>
+      <div class="jbox"><h4>What was the weather?</h4><div class="faces" id="wx">${WEATHER.map((m, i) => `<button data-i="${i}" class="${st.weather === i ? 'on' : ''}">${m}</button>`).join('')}</div></div>
+      <div class="jbox"><h4>How fun was today?</h4><div class="faces" id="stars">${[1, 2, 3, 4, 5].map(i => `<button data-i="${i}">${i <= st.stars ? '⭐' : '☆'}</button>`).join('')}</div></div>
+    </div>
+    <div class="prompt"><img class="bao-mini" src="${BAO('think')}" alt=""><span>The best thing today was… (write or draw!)</span></div>
+    <div class="draw-main j" style="margin-top:12px"><div class="canvas-box"><canvas id="jpad"></canvas></div>
+    <div class="side">${toolbarHTML()}
+    <div class="tools"><span class="spacer"></span><button class="btn teal" id="save">💾 Save my day</button></div></div></div>
+  </div>`;
+  const pad = new Pad($('#jpad'), 1600, 800);
+  pad.strokes = st.strokes || []; pad.redraw(); pad.tool.color = COLORS[0];
+  wireToolbar(app, pad);
+  $$('[data-color]').forEach(b => b.classList.toggle('on', b.dataset.color === COLORS[0]));
+  let dirty = false;
+  const keep = () => { st.strokes = pad.strokes; dirty = true; return DB.kset('journal-' + n, st); };
+  pad.onchange = keep;
+  const pickRow = (id, key) => $$(`#${id} button`).forEach(b => b.onclick = () => { st[key] = +b.dataset.i; $$(`#${id} button`).forEach(x => x.classList.toggle('on', x === b)); keep(); });
+  pickRow('mood', 'mood'); pickRow('wx', 'weather');
+  $$('#stars button').forEach(b => b.onclick = () => { st.stars = +b.dataset.i; $$('#stars button').forEach(x => x.textContent = +x.dataset.i <= st.stars ? '⭐' : '☆'); keep(); });
+  const save = async quiet => {
+    const c = await renderJournalPage(n, st, pad.canvas);
+    await saveItem({ id:'journal-' + n, day:n, type:'journal', blob:await canvasToBlob(c, 'image/jpeg', .9), name:'my-day.jpg' });
+    dirty = false;
+    if (!quiet) { confetti([MOODS[st.mood] || '😄', '⭐', d.emoji]); toast('Your day is saved! 📔'); setTimeout(() => go(`#/day/${n}`), 900); }
+  };
+  $('#save').onclick = () => save(false);
+  cleanup = () => { if (dirty) save(true); };
+};
+async function renderJournalPage(n, st, padCanvas) {
+  const d = dayOf(n); await fontsReady();
+  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
+  const ctx = c.getContext('2d'); paperBG(ctx, '#fffaf0');
+  dayHeader(ctx, d, 'My Day');
+  const box = (x, y, w, h, title, body) => {
+    ctx.fillStyle = '#f4ead6'; roundRect(ctx, x, y, w, h, 30); ctx.fill();
+    ctx.fillStyle = '#5a5070'; ctx.font = `600 34px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText(title, x + w / 2, y + 54);
+    ctx.font = `110px serif`; ctx.fillText(body, x + w / 2, y + 190);
+  };
+  const bw = (PAGE_W - 80 * 2 - 40 * 2) / 3;
+  box(80, 330, bw, 240, 'I felt', MOODS[st.mood] || '—');
+  box(80 + bw + 40, 330, bw, 240, 'Weather', WEATHER[st.weather] || '—');
+  ctx.fillStyle = '#f4ead6'; roundRect(ctx, 80 + (bw + 40) * 2, 330, bw, 240, 30); ctx.fill();
+  ctx.fillStyle = '#5a5070'; ctx.font = `600 34px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText('Fun-o-meter', 80 + (bw + 40) * 2 + bw / 2, 384);
+  ctx.font = `48px serif`; ctx.fillText('⭐'.repeat(st.stars) + '☆'.repeat(5 - st.stars), 80 + (bw + 40) * 2 + bw / 2, 490);
+  ctx.fillStyle = '#2b2340'; ctx.font = `600 44px ${FONT_D}`; ctx.textAlign = 'left'; ctx.fillText('The best thing today was…', 80, 680);
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#fff'; ctx.fillRect(80, 720, PAGE_W - 160, (PAGE_W - 160) / 2); ctx.restore();
+  ctx.drawImage(padCanvas, 80, 720, PAGE_W - 160, (PAGE_W - 160) / 2);
+  tape(ctx, 140, 700, 180, 46, -.12, d.c); tape(ctx, PAGE_W - 320, 700, 180, 46, .1, d.c);
+  footer(ctx, d);
+  return c;
+}
+
+/* =========================================================== PAGE ART helpers */
+function fontsReady() { return document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve(); }
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function paperBG(ctx, col) {
+  ctx.fillStyle = col; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+  ctx.fillStyle = 'rgba(120,90,40,.10)';
+  for (let y = 18; y < PAGE_H; y += 34) for (let x = 18; x < PAGE_W; x += 34) { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); }
+}
+function tape(ctx, x, y, w, h, rot, col) {
+  ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(rot); ctx.globalAlpha = .7;
+  ctx.fillStyle = col; ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.globalAlpha = .25; ctx.fillStyle = '#fff'; for (let i = -w / 2; i < w / 2; i += 22) ctx.fillRect(i, -h / 2, 10, h);
+  ctx.restore();
+}
+function dayHeader(ctx, d, sub) {
+  ctx.fillStyle = d.c; roundRect(ctx, 60, 60, PAGE_W - 120, 210, 40); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = `600 36px ${FONT_D}`; ctx.fillText(`DAY ${d.n} · ${d.wd.toUpperCase()} · ${prettyDate(d.date).toUpperCase()}`, 110, 128);
+  ctx.font = `700 70px ${FONT_D}`; ctx.fillText(sub || d.title, 110, 216);
+  ctx.font = '130px serif'; ctx.textAlign = 'right'; ctx.fillText(d.emoji, PAGE_W - 100, 225);
+}
+function footer(ctx, d) {
+  ctx.fillStyle = '#9a8f7a'; ctx.font = `400 28px ${FONT_B}`; ctx.textAlign = 'center';
+  ctx.fillText(`${d ? d.title + ' · ' : ''}Taiwan · December 2026`, PAGE_W / 2, PAGE_H - 50);
+}
+
+/* =========================================================== MEMORY BOOK */
+async function bookPages() {
+  const all = await DB.all();
+  const pages = [{ kind:'cover' }];
+  for (const d of DAYS) {
+    const its = all.filter(i => i.day === d.n).sort((a, b) => a.created - b.created);
+    if (!its.length) continue;
+    pages.push({ kind:'divider', d });
+    const j = its.find(i => i.type === 'journal'); if (j) pages.push({ kind:'full', d, item:j, label:'My day' });
+    its.filter(i => i.type === 'drawing').forEach(it => pages.push({ kind:'drawing', d, item:it, label:'Drawing' }));
+    const b = its.find(i => i.type === 'board'); if (b) pages.push({ kind:'full', d, item:b, label:'Sticker page' });
+    const stamps = its.filter(i => i.type === 'stamp');
+    if (stamps.length && !b) for (let k = 0; k < stamps.length; k += 6) pages.push({ kind:'stamps', d, items:stamps.slice(k, k + 6), label:'Stamps' });
+    const photos = its.filter(i => i.type === 'photo');
+    for (let k = 0; k < photos.length; k += 4) pages.push({ kind:'photos', d, items:photos.slice(k, k + 4), label:'Photos' });
+    const bg = its.find(i => i.type === 'bingo'); if (bg) pages.push({ kind:'bingo', d, item:bg, label:'Car bingo' });
+  }
+  pages.push({ kind:'end' });
+  return pages;
+}
+async function renderPage(p) {
+  await fontsReady();
+  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
+  const ctx = c.getContext('2d');
+  const name = (await DB.kget('name')) || KID;
+  if (p.kind === 'cover') {
+    ctx.fillStyle = '#1d4f6e'; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+    ctx.strokeStyle = 'rgba(251,233,183,.6)'; ctx.setLineDash([18, 14]); ctx.lineWidth = 5; roundRect(ctx, 50, 50, PAGE_W - 100, PAGE_H - 100, 50); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#fbe9b7'; ctx.textAlign = 'center';
+    ctx.font = `600 40px ${FONT_D}`; ctx.fillText('PASSPORT · 護照 · 2026', PAGE_W / 2, 220);
+    ctx.font = `700 118px ${FONT_D}`; ctx.fillText(`${name}'s`, PAGE_W / 2, 400); ctx.fillText('Taiwan', PAGE_W / 2, 530); ctx.fillText('Adventure', PAGE_W / 2, 660);
+    ctx.font = `500 46px ${FONT_D}`; ctx.fillText('7 – 13 December 2026', PAGE_W / 2, 760);
+    try { const b = await loadImg(BAO('wave')); ctx.save(); ctx.translate(PAGE_W - 250, 1640); ctx.rotate(.06); ctx.drawImage(b, -150, -300, 300, 300); ctx.restore(); } catch (_) {}
+    // photo collage from stamps
+    const stamps = (await DB.all()).filter(i => i.type === 'stamp').slice(-4);
+    const pos = [[300, 1080, -.12], [940, 1060, .1], [420, 1420, .08], [830, 1430, -.09]];
+    for (let i = 0; i < stamps.length; i++) {
+      const img = await blobToImage(stamps[i].blob), w = 360, h = w * img.height / img.width;
+      ctx.save(); ctx.translate(pos[i][0], pos[i][1]); ctx.rotate(pos[i][2]); ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
+    }
+    if (!stamps.length) { ctx.font = '200px serif'; ctx.fillText('🇹🇼', PAGE_W / 2, 1250); ctx.font = '110px serif'; ctx.fillText('✈️ 🍓 🐑 🐥 🐐 🎡', PAGE_W / 2, 1480); }
+    return c;
+  }
+  if (p.kind === 'end') {
+    paperBG(ctx, '#fffaf0'); ctx.textAlign = 'center'; ctx.fillStyle = '#2b2340';
+    try { const b = await loadImg(BAO('sleepy')); ctx.drawImage(b, PAGE_W / 2 - 210, 180, 420, 420); } catch (_) { ctx.font = '220px serif'; ctx.fillText('🏠', PAGE_W / 2, 600); }
+    ctx.font = `700 96px ${FONT_D}`; ctx.fillText('The End!', PAGE_W / 2, 800);
+    ctx.font = `500 48px ${FONT_D}`; ctx.fillText('Thank you, Taiwan! 謝謝台灣！', PAGE_W / 2, 900);
+    ctx.font = `400 40px ${FONT_B}`; ctx.fillStyle = '#5a5070'; ctx.fillText(`Made by ${name}, age 6, on the road in December 2026`, PAGE_W / 2, 1000);
+    ctx.font = '90px serif'; ctx.fillText('✈️ 🍓 🐑 🐥 🐐 🎡 🏠', PAGE_W / 2, 1200);
+    return c;
+  }
+  const d = p.d;
+  if (p.kind === 'divider') {
+    ctx.fillStyle = d.c; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; for (let y = 0; y < PAGE_H; y += 60) ctx.fillRect(0, y, PAGE_W, 24);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = `600 60px ${FONT_D}`; ctx.fillText(`DAY ${d.n}`, PAGE_W / 2, 420);
+    ctx.font = '300px serif'; ctx.fillText(d.emoji, PAGE_W / 2, 790);
+    ctx.font = `700 92px ${FONT_D}`; wrapText(ctx, d.title, PAGE_W / 2, 980, PAGE_W - 200, 104);
+    ctx.font = `500 52px ${FONT_B}`; ctx.fillText(d.zh, PAGE_W / 2, 1180);
+    ctx.font = `500 40px ${FONT_D}`; ctx.fillText(`${d.wd} · ${prettyDate(d.date)}`, PAGE_W / 2, 1270);
+    ctx.font = `400 34px ${FONT_B}`; wrapText(ctx, d.places.join('  ·  '), PAGE_W / 2, 1400, PAGE_W - 220, 50);
+    return c;
+  }
+  if (p.kind === 'full') { const img = await blobToImage(p.item.blob); ctx.drawImage(img, 0, 0, PAGE_W, PAGE_H); return c; }
+  paperBG(ctx, '#fffaf0');
+  if (p.kind === 'drawing') {
+    dayHeader(ctx, d, 'My drawing');
+    ctx.fillStyle = '#2b2340'; ctx.font = `600 44px ${FONT_D}`; ctx.textAlign = 'center';
+    wrapText(ctx, p.item.promptText || '', PAGE_W / 2, 380, PAGE_W - 160, 54);
+    const img = await blobToImage(p.item.blob), w = PAGE_W - 140, h = w * img.height / img.width, y = 470;
+    ctx.save(); ctx.translate(PAGE_W / 2, y + h / 2); ctx.rotate(-.015); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+    ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40); ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
+    tape(ctx, 120, y - 30, 200, 52, -.2, d.c); tape(ctx, PAGE_W - 330, y - 30, 200, 52, .18, d.c);
+    ctx.fillStyle = '#5a5070'; ctx.font = `400 34px ${FONT_B}`; ctx.fillText(new Date(p.item.created).toLocaleString('en-SG', { timeZone:'Asia/Taipei', weekday:'long', hour:'numeric', minute:'2-digit' }), PAGE_W / 2, y + h + 110);
+  } else if (p.kind === 'stamps' || p.kind === 'photos') {
+    dayHeader(ctx, d, p.kind === 'stamps' ? 'My stamps' : 'My photos');
+    const cols = 2, rows = p.kind === 'stamps' ? 3 : 2, gx = 70, top = 330, cw = (PAGE_W - gx * 3) / cols, ch = (PAGE_H - top - 140 - (rows - 1) * 40) / rows;
+    for (let i = 0; i < p.items.length; i++) {
+      const img = await blobToImage(p.items[i].blob), x = gx + (i % cols) * (cw + gx), y = top + Math.floor(i / cols) * (ch + 40);
+      ctx.save(); ctx.translate(x + cw / 2, y + ch / 2); ctx.rotate([-.04, .05, .03, -.05, .02, -.03][i]);
+      if (p.kind === 'photos') { ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.fillStyle = '#fff'; ctx.fillRect(-cw / 2, -ch / 2, cw, ch); ctx.shadowColor = 'transparent'; drawCover(ctx, img, -cw / 2 + 18, -ch / 2 + 18, cw - 36, ch - 90); ctx.fillStyle = '#5a5070'; ctx.font = `400 30px ${FONT_B}`; ctx.textAlign = 'center'; ctx.fillText(p.items[i].label || '', 0, ch / 2 - 28); }
+      else drawContain(ctx, img, -cw / 2, -ch / 2, cw, ch);
+      ctx.restore();
+    }
+  } else if (p.kind === 'bingo') {
+    dayHeader(ctx, d, 'Car Bingo');
+    const img = await blobToImage(p.item.blob), w = PAGE_W - 200, h = w * img.height / img.width;
+    ctx.drawImage(img, 100, 340, w, h);
+  }
+  footer(ctx, d);
+  return c;
+}
+function wrapText(ctx, t, x, y, maxW, lh) {
+  const words = t.split(' '); let line = '', yy = y;
+  for (const w of words) { const test = line ? line + ' ' + w : w; if (ctx.measureText(test).width > maxW && line) { ctx.fillText(line, x, yy); line = w; yy += lh; } else line = test; }
+  if (line) ctx.fillText(line, x, yy);
+}
+routes.book = async () => {
+  const pages = await bookPages();
+  app.innerHTML = `<div class="screen">
+    ${bar('My Memory Book', `${pages.length} pages so far — it grows every day!`)}
+    <div class="book-actions">
+      <button class="btn" id="pdf">📕 Make my PDF book</button>
+      <span class="note" id="pdfnote">Keeps forever: save it to OneDrive or Files.</span>
+    </div>
+    <div class="progress" id="prog" hidden><i></i></div>
+    <div class="pages" id="pages">${pages.map((p, i) => `<div class="page-th" data-i="${i}"><canvas></canvas><span>${i + 1}${p.label ? ' · ' + p.label : ''}</span></div>`).join('')}</div>
+  </div>`;
+  let alive = true; cleanup = () => alive = false;
+  (async () => { // thumbnails, one at a time
+    for (let i = 0; i < pages.length && alive; i++) {
+      const full = await renderPage(pages[i]); if (!alive) return;
+      const th = $(`.page-th[data-i="${i}"] canvas`); if (!th) return;
+      th.width = 310; th.height = Math.round(310 * PAGE_H / PAGE_W); th.getContext('2d').drawImage(full, 0, 0, th.width, th.height);
+    }
+  })();
+  $('#pdf').onclick = async () => {
+    const btn = $('#pdf'); btn.disabled = true; const prog = $('#prog'); prog.hidden = false;
+    const jpgs = [];
+    for (let i = 0; i < pages.length; i++) {
+      const c = await renderPage(pages[i]);
+      jpgs.push({ bytes:new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', .86)).arrayBuffer()), w:PAGE_W, h:PAGE_H });
+      $('i', prog).style.width = ((i + 1) / pages.length * 100) + '%';
+      await sleep(10);
+    }
+    const pdf = makePDF(jpgs, `${(await DB.kget('name')) || KID}'s Taiwan Adventure 2026`);
+    const blob = new Blob([pdf], { type:'application/pdf' });
+    await saveItem({ id:'book', day:0, type:'book', blob, name:'Taiwan-Memory-Book-2026.pdf' });
+    confetti(['📕', '🎉', '⭐', '🇹🇼']);
+    btn.disabled = false;
+    $('#pdfnote').innerHTML = `<button class="btn teal small" id="share">📤 Save / share the PDF</button>`;
+    $('#share').onclick = () => shareBlob(blob, 'Taiwan-Memory-Book-2026.pdf');
+  };
+};
+async function shareBlob(blob, filename) {
+  const file = new File([blob], filename, { type:blob.type });
+  if (navigator.canShare && navigator.canShare({ files:[file] })) {
+    try { await navigator.share({ files:[file], title:filename }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* =========================================================== minimal PDF writer (JPEG pages) */
+function makePDF(pages, title) {
+  const enc = new TextEncoder(), chunks = [], offsets = []; let len = 0;
+  const push = d => { const b = typeof d === 'string' ? enc.encode(d) : d; chunks.push(b); len += b.length; };
+  const PW = 595.28, PH = 841.89, N = pages.length;
+  // object ids: 1 catalog, 2 pages, 3 info, then 3 per page (page, content, image)
+  const pid = i => 4 + i * 3;
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  const obj = (id, body) => { offsets[id] = len; push(`${id} 0 obj\n`); body(); push('\nendobj\n'); };
+  obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => push(`<< /Type /Pages /Count ${N} /Kids [${pages.map((_, i) => `${pid(i)} 0 R`).join(' ')}] >>`));
+  const safe = title.replace(/[()\\]/g, '').replace(/[^\x20-\x7E]/g, '');
+  obj(3, () => push(`<< /Title (${safe}) /Creator (Taiwan Passport) >>`));
+  pages.forEach((p, i) => {
+    const id = pid(i), cs = `q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+    obj(id, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`));
+    obj(id + 1, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(id + 2, () => { push(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`); push(p.bytes); push('\nendstream'); });
+  });
+  const total = 4 + N * 3, xref = len;
+  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let i = 1; i < total; i++) x += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  push(x + `trailer\n<< /Size ${total} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  const out = new Uint8Array(len); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+/* =========================================================== ONEDRIVE SYNC (optional) */
+const Sync = {
+  AUTH:'https://login.microsoftonline.com/common/oauth2/v2.0',
+  SCOPE:'Files.ReadWrite.AppFolder offline_access',
+  busy:false, state:'off', pending:0,
+  redirect() { return location.origin + location.pathname; },
+  async cfg() { return { clientId:await DB.kget('od-client'), tok:await DB.kget('od-token'), folder:(await DB.kget('od-folder')) || 'Taiwan Passport 2026' }; },
+  async signIn() {
+    const { clientId } = await this.cfg(); if (!clientId) return toast('Add the app ID first');
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+    const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    const state = uid();
+    localStorage.setItem('od-pkce', JSON.stringify({ verifier, state }));
+    const q = new URLSearchParams({ client_id:clientId, response_type:'code', redirect_uri:this.redirect(), response_mode:'query', scope:this.SCOPE, code_challenge:challenge, code_challenge_method:'S256', state, prompt:'select_account' });
+    location.href = `${this.AUTH}/authorize?${q}`;
+  },
+  async handleRedirect() {
+    const q = new URLSearchParams(location.search);
+    if (!q.get('code') && !q.get('error')) return;
+    const saved = JSON.parse(localStorage.getItem('od-pkce') || '{}'); localStorage.removeItem('od-pkce');
+    history.replaceState(null, '', location.pathname + '#/parent');
+    if (q.get('error')) return toast('OneDrive sign-in cancelled');
+    if (q.get('state') !== saved.state) return toast('Sign-in did not match, try again');
+    const { clientId } = await this.cfg();
+    const body = new URLSearchParams({ client_id:clientId, grant_type:'authorization_code', code:q.get('code'), redirect_uri:this.redirect(), code_verifier:saved.verifier, scope:this.SCOPE });
+    const r = await fetch(`${this.AUTH}/token`, { method:'POST', body });
+    const j = await r.json();
+    if (!r.ok) { toast('OneDrive sign-in failed'); console.warn(j); return; }
+    await this.storeTok(j); toast('OneDrive connected ☁️'); this.kick();
+  },
+  async storeTok(j) { await DB.kset('od-token', { access:j.access_token, refresh:j.refresh_token, exp:Date.now() + (j.expires_in - 120) * 1000 }); },
+  async token() {
+    const { clientId, tok } = await this.cfg();
+    if (!clientId || !tok) throw new Error('signin');
+    if (tok.access && tok.exp > Date.now()) return tok.access;
+    if (!tok.refresh) throw new Error('signin');
+    const r = await fetch(`${this.AUTH}/token`, { method:'POST', body:new URLSearchParams({ client_id:clientId, grant_type:'refresh_token', refresh_token:tok.refresh, scope:this.SCOPE }) });
+    const j = await r.json(); if (!r.ok) { await DB.kset('od-token', { ...tok, access:null, refresh:null }); throw new Error('signin'); }
+    await this.storeTok(j); return j.access_token;
+  },
+  path(item, folder) {
+    const d = item.day && dayOf(item.day);
+    const dir = d ? `${folder}/Day ${d.n} - ${d.wd} ${d.date.slice(8)} Dec` : folder;
+    return `${dir}/${item.name || item.id}`;
+  },
+  async upload(item, folder) {
+    const tk = await this.token();
+    const p = this.path(item, folder).split('/').map(encodeURIComponent).join('/');
+    const base = `https://graph.microsoft.com/v1.0/me/drive/special/approot:/${p}:`;
+    if (item.blob.size < 3.9e6) {
+      const r = await fetch(`${base}/content`, { method:'PUT', headers:{ Authorization:'Bearer ' + tk, 'Content-Type':item.blob.type || 'application/octet-stream' }, body:item.blob });
+      if (r.status === 401) { await DB.kset('od-token', { ...(await DB.kget('od-token')), exp:0 }); throw new Error('retry'); }
+      if (!r.ok) throw new Error('upload ' + r.status);
+      return;
+    }
+    const s = await fetch(`${base}/createUploadSession`, { method:'POST', headers:{ Authorization:'Bearer ' + tk, 'Content-Type':'application/json' }, body:JSON.stringify({ item:{ '@microsoft.graph.conflictBehavior':'replace' } }) });
+    if (!s.ok) throw new Error('session ' + s.status);
+    const { uploadUrl } = await s.json(), size = item.blob.size, CH = 327680 * 10;
+    for (let o = 0; o < size; o += CH) {
+      const end = Math.min(size, o + CH);
+      const r = await fetch(uploadUrl, { method:'PUT', headers:{ 'Content-Range':`bytes ${o}-${end - 1}/${size}` }, body:item.blob.slice(o, end) });
+      if (!r.ok && r.status !== 202) throw new Error('chunk ' + r.status);
+    }
+  },
+  kick() { clearTimeout(this._t); this._t = setTimeout(() => this.run(), 400); },
+  async run() {
+    if (this.busy) return; this.busy = true;
+    try {
+      const { clientId, tok, folder } = await this.cfg();
+      const todo = (await DB.all()).filter(i => !i.synced && i.blob);
+      this.pending = todo.length;
+      if (!clientId) { this.state = 'off'; return; }
+      if (!tok || !tok.refresh) { this.state = 'signin'; return; }
+      if (!navigator.onLine) { this.state = 'offline'; return; }
+      this.state = 'syncing'; this.paintChip();
+      for (const it of todo) {
+        try { await this.upload(it, folder); }
+        catch (e) { if (e.message === 'retry') { try { await this.upload(it, folder); } catch (e2) { throw e2; } } else throw e; }
+        const fresh = await DB.get(it.id);
+        if (fresh && fresh.updated === it.updated) { fresh.synced = true; fresh.syncedAt = Date.now(); await DB.tx('items', 'readwrite', s => s.put(fresh)); }
+        this.pending--; this.paintChip();
+      }
+      this.state = 'ok';
+    } catch (e) {
+      this.state = e.message === 'signin' ? 'signin' : 'error'; console.warn('sync', e);
+    } finally { this.busy = false; this.paintChip(); }
+  },
+  paintChip() {
+    const el = $('#cloud-chip'); if (!el) return;
+    const map = { off:'', ok:'☁️ All saved to OneDrive', syncing:`☁️ Uploading… ${this.pending}`, offline:`☁️ ${this.pending} waiting for internet`, signin:`☁️ ${this.pending} waiting · grown-up: reconnect`, error:`☁️ ${this.pending} waiting · will retry` };
+    const t = this.state === 'ok' && this.pending ? `☁️ ${this.pending} waiting` : map[this.state];
+    el.innerHTML = t ? `<span class="chip">${t}</span>` : '';
+  },
+};
+function b64url(bytes) { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+window.addEventListener('online', () => Sync.kick());
+setInterval(() => { if (document.visibilityState === 'visible') Sync.kick(); }, 60000);
+
+/* =========================================================== BAO BUDDY (always one tap away) */
+// Bao speaks with the iPad's own voices (works offline). Fun facts, Chinese words and screen tips are built in;
+// chatting needs internet and a grown-up to connect the family's Orbit trip in Grown-ups.
+const BAO_FACTS = {
+  0: ['Taiwan black bears have a cream V on their chest, just like me!', 'Taiwan is an island. People say it is shaped a bit like a sweet potato!', 'In Taiwan, people say hello like this: 你好 (nee-how).'],
+  1: ['Changi Airport has a garden full of real butterflies. Can you spot one?', 'Planes fly higher than the clouds. Look down at the fluffy cloud carpet!', 'Taiwan has thousands of 7-Eleven shops. Count how many you see!'],
+  2: ['Strawberries wear their seeds on the outside. About two hundred tiny seeds on one berry!', 'Dahu is a strawberry town. Its strawberries grow in the cool winter.', 'Cingjing is high up in the mountains, so it is chilly. Jacket on!', 'Hot pot means everyone cooks yummy things together in one bubbling pot.'],
+  3: ['Sheep need a haircut every year. Their wool is made into warm jumpers!', 'Horses can sleep standing up. Clever!', 'The Skywalk is a long path high up above the hills. It feels like walking in the sky!'],
+  4: ['Yingge is a pottery town. People there have made pots and bowls for about two hundred years.', 'Baby ducks follow the first big friend they see. That is why ducklings walk in a line!', 'Today we drive through a super long tunnel under the mountains. Count to a hundred inside!', 'Kumquats are tiny oranges. You can eat the skin too!'],
+  5: ['Capybaras are the biggest rodents in the world, and they love a warm bath!', 'A baby goat is called a kid. Just like you!', 'Night markets open when the sun goes down. Look at all the lights!'],
+  6: ['Taipei 101 was once the tallest building in the whole world!', 'On the Taipei MRT train, nobody eats or drinks. It stays super clean!', 'A carousel goes round and round. Which horse will you ride?'],
+  7: ['Planes fly about ten kilometres up in the sky. That is higher than mountains!', 'Thank you in Chinese is 謝謝 (sheh-sheh). Say it to the cabin crew!', 'Taiwan is about four and a half hours from Singapore by plane.'],
+};
+const SCREEN_LINES = {
+  '': n => n ? `Today is Day ${n}! ${dayOf(n).say}` : (Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? "We fly to Taiwan soon! Are you excited?" : "Hello! I'm Bao. Tap a day to look at our adventure!"),
+  day: n => dayOf(n).say,
+  draw: n => `Ooh, a drawing! ${pick(dayOf(n || 1).prompts)}`,
+  stamp: () => "Take a photo of something special, and we'll turn it into a stamp!",
+  board: () => 'Drag your stamps and stickers around. Make it super pretty!',
+  bingo: () => 'Look out of the window! Tap a picture when you spot it.',
+  match: () => "Find the two cards that match. I'll cheer for you!",
+  journal: () => 'How was your day? Pick a face, then tell me the best thing!',
+  book: () => 'This is your memory book. Look at all the fun we had!',
+  map: () => MapView.nowLine() + ' Tap a place and I will hop there!',
+};
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const noEmoji = s => s.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍]/gu, '').replace(/\s+/g, ' ').trim();
+
+const Voice = {
+  en: null, zh: null,
+  pick() {
+    const vs = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
+    const en = vs.filter(v => /^en/i.test(v.lang));
+    this.en = en.find(v => /Samantha|Karen|Moira|Tessa|Catherine|Serena|Female/i.test(v.name)) || en[0] || null;
+    this.zh = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null;
+  },
+  // Chinese characters are read by a Taiwanese voice, everything else by an English one.
+  say(text, done) {
+    if (!('speechSynthesis' in window) || Buddy.mute) return done && done();
+    speechSynthesis.cancel(); if (!this.en) this.pick();
+    const parts = noEmoji(text).split(/([㐀-鿿]+)/).filter(p => p.trim());
+    if (!parts.length) return done && done();
+    parts.forEach((p, i) => {
+      const zh = /[㐀-鿿]/.test(p), u = new SpeechSynthesisUtterance(zh ? p : p.replace(/[()]/g, ', '));
+      const v = zh ? this.zh : this.en; if (v) u.voice = v;
+      u.lang = zh ? 'zh-TW' : (v ? v.lang : 'en-GB'); u.pitch = zh ? 1.1 : 1.3; u.rate = zh ? .75 : .95;
+      if (i === parts.length - 1) { u.onend = u.onerror = () => done && done(); }
+      speechSynthesis.speak(u);
+    });
+  },
+  stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); },
+};
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => Voice.pick();
+
+const Buddy = {
+  open: false, mute: false, talk: [], last: '', screen: '', day: 0, rec: null, busy: false,
+  mount() {
+    ['wave', 'cheer', 'think', 'sleepy', 'blink', 'mouth'].forEach(p => loadImg(BAO(p)).catch(() => {}));   // no blank flash when Bao changes pose
+    const b = document.createElement('button'); b.id = 'buddy'; b.setAttribute('aria-label', 'Talk to Bao');
+    b.innerHTML = `${baoFig('wave')}<span class="dot"></span>`; b.onclick = () => this.show();
+    const nudge = document.createElement('button'); nudge.id = 'bao-nudge'; nudge.hidden = true; nudge.onclick = () => this.show(this.nudged);
+    const s = document.createElement('div'); s.id = 'bao-sheet'; s.hidden = true; s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Bao');
+    s.innerHTML = `<div class="bao-card">
+      <button class="bao-close" aria-label="Close">✕</button>
+      <div class="bao-stage">${baoFig('wave').replace('class="bao-fig ', 'id="bao-face" class="bao-fig ')}</div>
+      <div class="bao-log" id="bao-log" aria-live="polite"></div>
+      <form class="bao-type" id="bao-type" hidden><input id="bao-input" autocomplete="off" enterkeyhint="send" placeholder="Type, or tap 🎤 on the keyboard"><button class="btn small teal">Send</button></form>
+      <div class="bao-btns">
+        <button class="btn teal big-talk" id="b-talk">🎤 Talk to Bao</button>
+        <button class="btn" id="b-fact">🌟 Fun fact</button>
+        <button class="btn" id="b-word">🀄 Chinese word</button>
+        <button class="btn ghost" id="b-again" aria-label="Say it again">🔊</button>
+      </div></div>`;
+    document.body.append(b, nudge, s);
+    s.querySelector('.bao-close').onclick = () => this.hide();
+    s.addEventListener('click', e => { if (e.target === s) this.hide(); });
+    $('#b-fact').onclick = () => this.fact();
+    $('#b-word').onclick = () => this.word();
+    $('#b-again').onclick = () => this.last && this.speak(this.last);
+    $('#b-talk').onclick = () => this.listen();
+    $('#bao-type').onsubmit = e => { e.preventDefault(); const t = $('#bao-input').value.trim(); $('#bao-input').value = ''; if (t) this.ask(t); };
+    DB.kget('bao-mute').then(m => { this.mute = !!m; });
+  },
+  where(name, n) {
+    this.screen = name; this.day = n || 0;
+    const b = $('#buddy'); if (b) b.hidden = name === 'parent';
+    if (this.open) this.hide();
+  },
+  async show(first) {
+    const s = $('#bao-sheet'); clearTimeout(this._ht); s.classList.remove('closing'); this.unnudge();
+    this.open = true; s.hidden = false; document.body.classList.add('bao-open');
+    const on = await this.chatReady();
+    $('#b-talk').hidden = !on;
+    this.talk = []; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
+    const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
+    this.bubble('bao', line + (on ? ' Tap the big button and talk to me!' : ''));
+    this.speak(line);   // first speech inside a tap also unlocks the iPad's voice for later replies
+  },
+  // The sheet slides away a little faster than it came in, then hides.
+  hide() {
+    this.open = false; Voice.stop(); if (this.rec) try { this.rec.abort(); } catch (_) {}
+    const s = $('#bao-sheet'); if (s.hidden) return;
+    s.classList.add('closing'); clearTimeout(this._ht);
+    this._ht = setTimeout(() => { s.hidden = true; s.classList.remove('closing'); document.body.classList.remove('bao-open'); }, 200);
+  },
+  pose(p) { const f = $('#bao-face'); if (f) { f.dataset.pose = p; f.querySelector('.pose').src = BAO(p); } },
+  // Bao's mouth moves while the iPad speaks. A newer line cancels the older one, so only the newest may stop the mouth.
+  speak(text, fig = $('#bao-face')) {
+    this.last = text; const tok = this._tok = (this._tok || 0) + 1;
+    if (fig && fig.id === 'bao-face' && fig.dataset.pose === 'sleepy') this.pose('wave');
+    fig && fig.classList.add('talking');
+    const stop = () => { if (tok === this._tok) $$('.bao-fig.talking').forEach(f => f.classList.remove('talking')); };
+    clearTimeout(this._st); this._st = setTimeout(stop, 1500 + text.length * 90);   // in case the iPad never says it's finished
+    Voice.say(text, stop);
+  },
+  // Bao pops up by the button to say something without opening the sheet (e.g. on reaching a new place).
+  nudge(text) {
+    if (this.open) { this.bubble('bao', text); return this.speak(text); }
+    if (MapView.on) { MapView.place(true); $('#mapcard').innerHTML = `<p>${esc(text)}</p>`; return MapView.say(text); }   // on the map, Bao himself says it
+    const n = $('#bao-nudge'), b = $('#buddy'); if (!n || !b || b.hidden) return;
+    this.nudged = text; n.textContent = text; n.hidden = false; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
+    b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
+    this.speak(text, b.querySelector('.bao-fig'));
+    clearTimeout(this._nt); this._nt = setTimeout(() => this.unnudge(), 14000);
+  },
+  unnudge() { const n = $('#bao-nudge'); if (!n || n.hidden) return; n.classList.remove('show'); setTimeout(() => { if (!n.classList.contains('show')) n.hidden = true; }, 250); },
+  bubble(who, text) {
+    const log = $('#bao-log'); const p = document.createElement('p'); p.className = who; p.textContent = text;
+    log.appendChild(p); log.scrollTop = log.scrollHeight; return p;
+  },
+  fact() { const d = this.day || taipeiToday(); const t = pick([...(BAO_FACTS[d] || []), ...BAO_FACTS[0]]); this.bubble('bao', t); this.speak(t); },
+  word() {
+    const d = dayOf(this.day || taipeiToday()) || pick(DAYS); const [, en, zh] = pick(d.bingo);
+    const t = `In Chinese, ${en.toLowerCase()} is ${zh}. Can you say ${zh}?`; this.bubble('bao', t); this.speak(t);
+  },
+  async chatReady() { return !!(await DB.kget('bao-on')) && !!(await DB.kget('bao-room')); },
+  // Voice in: the iPad's own speech recognition when it has it, otherwise the keyboard (which has its own 🎤).
+  listen() {
+    if (this.busy) return;
+    if (!navigator.onLine) { const t = "I can only chat when there's internet. Want a fun fact instead?"; this.bubble('bao', t); return this.speak(t); }
+    Voice.stop();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return this.typeMode();
+    const rec = this.rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
+    const btn = $('#b-talk'); btn.classList.add('listening'); btn.textContent = "👂 I'm listening…"; this.pose('think');
+    let said = '', live = this.bubble('me live', '…');
+    rec.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(' '); live.textContent = said; };
+    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.typeMode(); };
+    rec.onend = () => {
+      btn.classList.remove('listening'); btn.textContent = '🎤 Talk to Bao'; this.rec = null; live.classList.remove('live');
+      if (said.trim()) this.ask(said.trim(), live); else { live.remove(); this.pose('wave'); }
+    };
+    btn.onclick = () => { if (this.rec) this.rec.stop(); else this.listen(); };
+    try { rec.start(); } catch (_) { this.typeMode(); }
+  },
+  typeMode() { $('#bao-type').hidden = false; $('#bao-input').focus(); },
+  async ask(text, shown) {
+    if (this.busy) return; this.busy = true;
+    if (!shown) this.bubble('me', text);
+    const key = 'bao-count-' + taipeiDate();
+    const used = (await DB.kget(key)) || 0, limit = (await DB.kget('bao-limit')) || 40;
+    if (used >= limit) { this.busy = false; const t = "I'm sleepy from all our chatting! Let's draw something, and talk again tomorrow."; this.bubble('bao', t); this.speak(t); return this.pose('sleepy'); }
+    this.talk.push({ role:'user', text });
+    const wait = this.bubble('bao thinking', '…'); this.pose('think');
+    let answer;
+    try {
+      const [cfg, room, ctx] = await Promise.all([this.server(), DB.kget('bao-room'), this.context()]);
+      const r = await fetch(cfg.url, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:cfg.key }, referrerPolicy:'no-referrer', signal:AbortSignal.timeout(45000),
+        body:JSON.stringify({ roomId:room.id, roomKey:room.key, messages:this.talk, context:ctx }) });
+      const data = await r.json().catch(() => ({}));
+      answer = data.text || data.error || 'Hmm, I missed that. Can you say it again?';
+      if (data.text) { this.talk.push({ role:'assistant', text:data.text }); await DB.kset(key, used + 1); }
+      else this.talk.pop();
+    } catch (_) { this.talk.pop(); answer = "Oops, I can't hear the internet right now. Let's try again in a bit!"; }
+    wait.classList.remove('thinking'); wait.textContent = answer; $('#bao-log').scrollTop = 1e6;
+    this.busy = false;
+    if (this.open) this.speak(answer);
+    const log = (await DB.kget('bao-log')) || [];
+    log.push({ t:Date.now(), me:text, bao:answer }); await DB.kset('bao-log', log.slice(-300));
+  },
+  async server() {
+    if (!this._cfg) this._cfg = fetch('../config.json', { cache:'no-cache' }).then(r => r.json()).then(c => ({ url:String(c.supabaseUrl).replace(/\/$/, '') + '/functions/v1/bao-chat', key:c.supabaseKey }));
+    return this._cfg.catch(e => { this._cfg = null; throw e; });
+  },
+  async context() {
+    const today = taipeiToday(), items = today ? await DB.byDay(today) : [];
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Taipei', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date());
+    const w = Where.now();   // only a place name from the trip plan leaves the iPad, never coordinates
+    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how },
+      made:{ drawings:items.filter(i => i.type === 'drawing').length, stamps:items.filter(i => i.type === 'stamp').length,
+        bingo:today ? ((await DB.kget('bingo-' + today)) || []).filter(Boolean).length : 0, journal:items.some(i => i.type === 'journal') },
+      days:DAYS.map(d => ({ date:d.date, title:d.title, places:d.places })) };
+  },
+};
+
+/* =========================================================== BAO'S MAP + WHERE ARE WE NOW? */
+// Trip stops on Bao's map: town-level public landmarks, never where the family sleeps. `line` is what Bao says about each one.
+const STOPS = {
+  sg:       { name:'Changi Airport', zh:'樟宜機場', lat:1.357, lng:103.988, r:45, line:"This is Changi Airport in Singapore! It has a giant indoor waterfall and a butterfly garden." },
+  tpe:      { name:'Taoyuan Airport', zh:'桃園機場', lat:25.077, lng:121.232, r:10, line:"Taoyuan Airport! This is where our plane lands in Taiwan. Hello in Chinese is 你好 (nee-how)." },
+  dahu:     { name:'Dahu', zh:'大湖', lat:24.42, lng:120.87, r:12, line:"Dahu is the strawberry town! Can you find the biggest, reddest strawberry?" },
+  puli:     { name:'Puli', zh:'埔里', lat:23.97, lng:120.96, r:9, line:"Puli has a museum full of butterflies and beetles. Which bug do you like best?" },
+  cingjing: { name:'Cingjing', zh:'清境', lat:24.06, lng:121.16, r:10, line:"Cingjing is high up in the mountains. It's chilly up here, and there are fluffy sheep!" },
+  yingge:   { name:'Yingge', zh:'鶯歌', lat:24.94, lng:121.36, r:7, line:"Yingge is the pottery town. Can you spot a teapot or a big vase?" },
+  yilan:    { name:'Yilan', zh:'宜蘭', lat:24.72, lng:121.75, r:22, line:"Yilan has baby ducks, capybaras and goats. Quack quack!" },
+  taipei:   { name:'Taipei', zh:'台北', lat:25.05, lng:121.53, r:12, line:"Taipei is the big city! Can you see Taipei 101, the super tall tower?" },
+};
+const DAY_STOPS = { 1:['sg', 'tpe'], 2:['dahu', 'puli', 'cingjing'], 3:['cingjing'], 4:['yingge', 'yilan'], 5:['yilan'], 6:['taipei'], 7:['tpe', 'sg'] };
+// A rough plan for each day (Taipei time, minutes after midnight): where we probably are until then.
+// The iPad's own location wins when a grown-up has turned it on and it has a recent fix.
+const PLAN = { 1:[[930, 'sg'], [1200, 'sky'], [1440, 'tpe']], 2:[[570, 'tpe'], [660, 'road'], [840, 'dahu'], [900, 'road'], [990, 'puli'], [1050, 'road'], [1440, 'cingjing']],
+  3:[[1440, 'cingjing']], 4:[[600, 'cingjing'], [750, 'road'], [840, 'yingge'], [960, 'road'], [1440, 'yilan']], 5:[[1440, 'yilan']],
+  6:[[600, 'yilan'], [660, 'road'], [1440, 'taipei']], 7:[[420, 'taipei'], [480, 'road'], [600, 'tpe'], [870, 'sky'], [1440, 'sg']] };
+const MOVING = { road:"We're on the road! Let's play car bingo. What can you see out of the window?", sky:"We're flying high in the sky! Look down at the fluffy clouds." };
+
+const Where = {
+  fix: null, watching: null, last: null,
+  km(a, b, c, d) { const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); },
+  near(lat, lng) { let best = null, score = 1; for (const [id, s] of Object.entries(STOPS)) { const k = this.km(lat, lng, s.lat, s.lng) / s.r; if (k <= score) { best = id; score = k; } } return best; },
+  minutes() { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Taipei', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date()).split(':').map(Number); return h * 60 + m; },
+  planned() { const n = taipeiToday(); if (!n) return 'sg'; const m = this.minutes(); return PLAN[n].find(([until]) => m < until)[1]; },
+  inTaiwan(p) { return p.lat > 21.8 && p.lat < 25.4 && p.lng > 119.9 && p.lng < 122.1; },
+  // { id: a stop, 'road' or 'sky'; how: 'gps' (this iPad's location) or 'plan' }
+  now() {
+    if (this.fix && Date.now() - this.fix.t < 15 * 60e3) {
+      const id = this.near(this.fix.lat, this.fix.lng);
+      if (id) return { id, how:'gps' };
+      if (this.inTaiwan(this.fix)) return { id:'road', how:'gps' };
+    }
+    return { id:this.planned(), how:'plan' };
+  },
+  label(w) { return w.id === 'road' ? 'on the road' : w.id === 'sky' ? 'flying in the plane' : STOPS[w.id].name; },
+  async start() {
+    if (this.watching != null || !navigator.geolocation || !(await DB.kget('where-on'))) return;
+    this.watching = navigator.geolocation.watchPosition(p => this.got(p), () => {}, { enableHighAccuracy:false, maximumAge:120000, timeout:60000 });
+  },
+  stop() { if (this.watching != null) navigator.geolocation.clearWatch(this.watching); this.watching = null; },
+  got(p) { this.fix = { lat:p.coords.latitude, lng:p.coords.longitude, t:Date.now() }; this.react(); if (MapView.on) MapView.place(false); },   // kept in memory only
+  // Bao cheers on reaching a new place (once per place per day) and suggests bingo when the car sets off (at most every 2 hours).
+  async react() {
+    const w = this.now(); if (w.how !== 'gps' || this.last === w.id) return; this.last = w.id;
+    if (w.id === 'road') { if (Date.now() - ((await DB.kget('road-said')) || 0) < 2 * 3600e3) return; await DB.kset('road-said', Date.now()); return Buddy.nudge(MOVING.road); }
+    if (!taipeiToday()) return;
+    const key = 'seen-' + taipeiDate() + '-' + w.id; if (await DB.kget(key)) return; await DB.kset(key, 1);
+    Buddy.nudge("We're here! " + STOPS[w.id].line);
+  },
+};
+
+const MapView = {
+  on: false, svg: null,
+  load() { return this.svg || (this.svg = fetch('art/taiwan-map.svg').then(r => { if (!r.ok) throw Error(r.status); return r.text(); }).catch(e => { this.svg = null; throw e; })); },
+  // "Now / next" in one short line, for the home screen card.
+  nowNext() {
+    const n = taipeiToday(), w = Where.now();
+    if (!n) { const s = sleepsTo(DAYS[0].date); return s > 0 ? (s === 1 ? 'Tomorrow we fly to Taiwan! ✈️' : `${s} sleeps until Taiwan! ✈️`) : 'Look back at our whole trip 🗺️'; }
+    const next = dayOf(n + 1);
+    return `Now: ${Where.label(w)}` + (next ? ` · Tomorrow: ${next.emoji}` : ' · Then home 🏠');
+  },
+  // What Bao says on the map: where we are, and what's coming to look forward to.
+  nowLine() {
+    const n = taipeiToday(), w = Where.now();
+    if (!n) { const s = sleepsTo(DAYS[0].date); return s > 0 ? `${s === 1 ? 'Tomorrow' : `In ${s} sleeps`} we fly to Taiwan! ${TEASE[1]}` : 'Our Taiwan trip is all done. What a big adventure!'; }
+    const here = w.id === 'road' || w.id === 'sky' ? MOVING[w.id] : `${w.how === 'gps' ? "We're in" : 'Today we are in'} ${STOPS[w.id].name}!`;
+    const next = dayOf(n + 1);
+    return `It's Day ${n}. ${here}` + (next ? ` Tomorrow: ${TEASE[next.n]}` : ' Tonight we sleep in our own beds!');
+  },
+  xy(id) {
+    if (id === 'sky') return [410, 205];
+    if (id === 'road') {
+      const f = Where.fix, map = $('.tw-map');
+      if (f && Date.now() - f.t < 15 * 60e3 && map && Where.inTaiwan(f)) { const [l0, la, k, c] = map.dataset.proj.split(',').map(Number); return [(f.lng - l0) * k * c, (la - f.lat) * k]; }
+      const n = taipeiToday(), plan = PLAN[n] || [], m = Where.minutes(), i = plan.findIndex(([u]) => m < u);
+      const prev = plan.slice(0, i).reverse().find(p => STOPS[p[1]]), nxt = plan.slice(i).find(p => STOPS[p[1]]);
+      const a = this.xy(prev ? prev[1] : 'sg'), b = this.xy(nxt ? nxt[1] : 'tpe'); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    }
+    const g = $(`.tw-map .stop[data-id="${id}"]`); return g ? [+g.dataset.x, +g.dataset.y] : [500, 350];
+  },
+  move(id, hop = true) {
+    const g = $('#mapbao'); if (!g) return; const [x, y] = this.xy(id);
+    g.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    if (hop) { const h = g.firstElementChild; h.classList.remove('hop'); void h.getBoundingClientRect(); h.classList.add('hop'); }
+  },
+  place(hop) {
+    const w = Where.now(); this.move(w.id, hop);
+    const dot = $('#medot'), f = Where.fix, map = $('.tw-map');
+    if (dot && map && f && Date.now() - f.t < 15 * 60e3 && Where.inTaiwan(f)) { const [l0, la, k, c] = map.dataset.proj.split(',').map(Number); dot.setAttribute('cx', (f.lng - l0) * k * c); dot.setAttribute('cy', (la - f.lat) * k); dot.removeAttribute('display'); }
+  },
+  card(id) {
+    const s = STOPS[id], days = DAYS.filter(d => DAY_STOPS[d.n].includes(id));
+    $('#mapcard').innerHTML = `<h3>${esc(s.name)} <span>${s.zh}</span></h3><p>${esc(s.line)}</p>
+      <div class="row">${days.map(d => `<button class="btn small" style="background:${d.c}" data-go="#/day/${d.n}">${dayPic(d, 'bpic')} Day ${d.n}</button>`).join('')}</div>`;
+  },
+  say(text) { const f = $('#mapbao .bao-fig'); Buddy.speak(text, f); },
+  async visit(id) {
+    if (this.busy) return; this.move(id); this.card(id); this.mark(); this.say(STOPS[id].line);
+  },
+  // Tapping a day on the trip road: Bao hops through that day's places in order.
+  async tour(n) {
+    if (this.busy) return; this.busy = true; const d = dayOf(n);
+    $$('.rd').forEach(b => b.classList.toggle('sel', +b.dataset.day === n));
+    const s = sleepsTo(d.date);
+    this.say(`${s > 0 ? (s === 1 ? 'Tomorrow' : `In ${s} sleeps`) : s === 0 ? 'Today' : `On Day ${n}`}: ${s >= 0 ? TEASE[n] : d.say}`);
+    for (const id of DAY_STOPS[n]) { if (!this.on) break; this.move(id); this.card(id); await sleep(950); }
+    this.busy = false;
+  },
+  // Days already done look finished, today's road marches, days to come wait faintly.
+  mark() {
+    const n = taipeiToday(), before = !n && sleepsTo(DAYS[0].date) > 0;
+    $$('.tw-map .m-leg').forEach(p => { const d = +p.dataset.day, state = before ? 'future' : !n ? 'past' : d < n ? 'past' : d === n ? 'now' : 'future'; p.setAttribute('class', 'm-leg ' + state); });
+  },
+  async road() {
+    const n = taipeiToday(), badges = {}; for (const d of DAYS) badges[d.n] = await DB.kget('badge-' + d.n);
+    return `<div class="now-box">${baoFig('wave', 'nb-bao')}<p>${esc(this.nowLine())}</p></div>
+      <div class="road">${DAYS.map(d => {
+        const s = sleepsTo(d.date), st = s < 0 ? 'done' : s === 0 ? 'now' : 'next';
+        const when = s < 0 ? (badges[d.n] ? '⭐ Done, badge earned!' : '✓ Done') : s === 0 ? '📍 TODAY · we are here!' : s === 1 ? 'Tomorrow! 1 more sleep' : `In ${s} sleeps`;
+        return `<button class="rd ${st}" style="--c:${d.c}" data-day="${d.n}"><span class="rd-dot">${dayPic(d)}</span><span class="rd-t"><b>Day ${d.n} · ${esc(d.title)}</b><small>${when}</small>${st !== 'done' ? `<i>${esc(TEASE[d.n])}</i>` : ''}</span></button>`;
+      }).join('')}</div>`;
+  },
+};
+
+routes.map = async n => {
+  app.innerHTML = `<div class="screen map-screen">${bar("Bao's Map", 'Where are we? Tap a place or a day')}
+    <div class="map-wrap"><div class="map-col"><div class="map-box" id="mapbox"><p class="map-wait">Unfolding the map…</p></div><div class="map-card" id="mapcard"></div></div>
+    <aside class="road-col" id="roadcol">${await MapView.road()}</aside></div></div>`;
+  try { $('#mapbox').innerHTML = await MapView.load(); }
+  catch (_) { $('#mapbox').innerHTML = '<p class="map-wait">The map needs one visit with internet first.</p>'; return; }
+  MapView.mark(); MapView.place(false);
+  const w = Where.now(); if (STOPS[w.id]) MapView.card(w.id); else $('#mapcard').innerHTML = `<p>${esc(MOVING[w.id])}</p>`;
+  $('.tw-map').addEventListener('click', e => { const s = e.target.closest('.stop'); if (s) MapView.visit(s.dataset.id); });
+  $$('.rd').forEach(b => b.onclick = () => MapView.tour(+b.dataset.day));
+  $('#roadcol .now-box').onclick = () => MapView.say(MapView.nowLine());
+  const sel = $('.rd.now') || $('.rd.next'); if (sel) sel.scrollIntoView({ block:'nearest' });
+  if (n && dayOf(n)) { await sleep(400); MapView.tour(n); }
+};
+
+/* Rewards: every day badge unlocks a prize. Stickers join every sticker page; pens join the drawing pad. */
+const PRIZES = [
+  { at:1, id:'party',   name:'Party sticker pack',   icons:['balloon', 'present', 'ice-cream'] },
+  { at:2, id:'cuddly',  name:'Cuddly sticker pack',  icons:['teddy', 'heart', 'star'] },
+  { at:3, id:'rainbow', name:'Rainbow pen',          pen:'rainbow', icon:'rainbow' },
+  { at:4, id:'night',   name:'Night market pack',    icons:['moon', 'lantern', 'ferris-wheel'] },
+  { at:5, id:'sparkle', name:'Sparkle pen',          pen:'sparkle', icon:'star' },
+  { at:6, id:'sky',     name:'Sky friends pack',     icons:['sunrise', 'cloud', 'plane'] },
+  { at:7, id:'trophy',  name:'Super Explorer trophy', icon:'passport' },
+];
+const Rewards = {
+  async badges() { let k = 0; for (const d of DAYS) if (await DB.kget('badge-' + d.n)) k++; return k; },
+  async unlocked() { const k = await this.badges(); return PRIZES.filter(p => p.at <= k); },
+  async stickers() { return (await this.unlocked()).flatMap(p => p.icons || []); },
+  async pens() { return (await this.unlocked()).filter(p => p.pen).map(p => p.pen); },
+};
+routes.rewards = async () => {
+  const k = await Rewards.badges(), promise = (await DB.kget('promises')) || {};
+  const got = await Promise.all(DAYS.map(d => DB.kget('badge-' + d.n)));
+  const next = PRIZES.find(p => p.at > k);
+  app.innerHTML = `<div class="screen">
+    ${bar('My Treasure Chest', 'Finish Bao’s mission each day to earn a badge', '#/')}
+    <div class="chest">
+      <div class="chest-top">${baoFig(k ? 'cheer' : 'wave', 'chest-bao', 'Bao')}
+        <div><h2>${k ? `You have ${k} badge${k === 1 ? '' : 's'}!` : 'Your first badge is waiting!'}</h2>
+        <p>${next ? `${next.at - k} more badge${next.at - k === 1 ? '' : 's'} to unlock the <b>${next.name}</b>.` : 'You unlocked every prize. Super Explorer!'}</p></div></div>
+      <div class="badges">${DAYS.map(d => `<button class="bdg" data-go="#/day/${d.n}" style="--c:${d.c}" aria-label="Day ${d.n}">
+        <span class="medal ${got[d.n - 1] ? 'on' : ''}">${got[d.n - 1] ? `<img src="${ICON('star')}" alt="">` : `<span>${d.n}</span>`}</span><b>DAY ${d.n}</b></button>`).join('')}</div>
+      <h3 class="chest-h">Prizes</h3>
+      <div class="prizes">${PRIZES.map(p => {
+        const open = p.at <= k, pics = p.icons || [p.icon];
+        return `<div class="prize ${open ? 'open' : ''}"><div class="pics">${pics.map(i => `<img src="${ICON(i)}" alt="">`).join('')}</div>
+          <b>${p.name}</b><small>${open ? (p.pen ? 'In your drawing pad!' : p.icons ? 'On every sticker page!' : 'You did it!') : `${p.at} badge${p.at === 1 ? '' : 's'}`}</small>${open ? '' : '<span class="lock">🔒</span>'}</div>`; }).join('')}</div>
+      ${promise.p3 || promise.p7 ? `<h3 class="chest-h">Special prizes from Mummy and Daddy</h3><div class="promises">
+        ${[[3, promise.p3], [7, promise.p7]].filter(x => x[1]).map(([n, t]) => `<div class="promise ${k >= n ? 'open' : ''}"><span>${k >= n ? '🎁' : '🔒'}</span><div><b>${esc(t)}</b><small>${k >= n ? 'Unlocked! Show a grown-up!' : `at ${n} badges`}</small></div></div>`).join('')}</div>` : ''}
+    </div></div>`;
+};
+/* Bao's daily mission: four things to do each day. Finishing them all earns the day's Bao badge. */
+async function missionFor(n) {
+  const items = await DB.byDay(n);
+  const found = ((await DB.kget('bingo-' + n)) || []).filter(Boolean).length;
+  return [
+    ['🖍️', 'Draw a picture', items.some(i => i.type === 'drawing'), `#/draw/${n}/new`],
+    ['📷', 'Make a stamp', items.some(i => i.type === 'stamp'), `#/stamp/${n}`],
+    ['🎯', 'Spot 3 bingo things', found >= 3, `#/bingo/${n}`],
+    ['😊', 'Fill in My Day', items.some(i => i.type === 'journal'), `#/journal/${n}`],
+  ];
+}
+async function missionHTML(n) {
+  const m = await missionFor(n), done = m.filter(x => x[2]).length, all = done === m.length;
+  if (all && !(await DB.kget('badge-' + n))) {
+    await DB.kset('badge-' + n, Date.now());
+    const k = await Rewards.badges(), prize = PRIZES.find(p => p.at === k);
+    setTimeout(() => { confetti(['⭐', '🐻', '🎉', dayOf(n).emoji]); toast(`You earned your Day ${n} Bao badge! ⭐${prize ? ` You unlocked the ${prize.name}!` : ''}`, 4500); Voice.say(`Wow! You earned your Day ${n} badge!${prize ? ` And you unlocked the ${prize.name}!` : ''} I'm so proud of you!`); }, 400);
+  }
+  return `<div class="mission ${all ? 'done' : ''}"><div class="m-head"><img src="${BAO(all ? 'cheer' : 'think')}" alt=""><div><b>Bao's mission</b><span>${all ? `Day ${n} badge earned! ⭐` : `${done} of ${m.length} done. Finish all 4 for a badge!`}</span></div>${all ? '<div class="badge">⭐<small>DAY ' + n + '</small></div>' : ''}</div>
+    <div class="m-list">${m.map(([e, t, ok, go]) => `<button class="m-item ${ok ? 'ok' : ''}" data-go="${go}"><span class="m-e">${e}</span><span>${t}</span><span class="m-c">${ok ? '✓' : ''}</span></button>`).join('')}</div></div>`;
+}
+
+/* =========================================================== PARENT AREA */
+routes.parent = async () => {
+  const { clientId, tok, folder } = await Sync.cfg();
+  const name = (await DB.kget('name')) || KID;
+  const all = await DB.all();
+  const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+  const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
+  const baoRoom = await DB.kget('bao-room'), baoOn = !!(await DB.kget('bao-on')), baoMute = !!(await DB.kget('bao-mute'));
+  const baoLimit = (await DB.kget('bao-limit')) || 40, baoLog = (await DB.kget('bao-log')) || [];
+  const baoToday = (await DB.kget('bao-count-' + taipeiDate())) || 0;
+  const whereOn = !!(await DB.kget('where-on')), w = Where.now();
+  app.innerHTML = `<div class="screen">
+    ${bar('Grown-ups', 'Settings and backup')}
+    <div class="form">
+      <label>Child's name</label><input type="text" id="nm" value="${esc(name)}">
+      <div class="row"><button class="btn small teal" id="savename">Save name</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>🏆 Real-life prizes (optional)</label>
+      <p>Shown in her Treasure Chest, unlocked by Bao badges (one badge per day when she finishes Bao's mission).</p>
+      <label for="p3">At 3 badges</label><input type="text" id="p3" maxlength="60" placeholder="e.g. Pick the bubble tea flavour" value="${esc(((await DB.kget('promises')) || {}).p3 || '')}">
+      <label for="p7">At 7 badges</label><input type="text" id="p7" maxlength="60" placeholder="e.g. Choose a toy at Yingge" value="${esc(((await DB.kget('promises')) || {}).p7 || '')}">
+      <div class="row"><button class="btn small teal" id="savepromise">Save prizes</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>🐻 Talk to Bao (AI chat)</label>
+      <p>Status: <b class="status">${baoRoom ? (baoOn ? 'On' : 'Connected, switched off') : 'Not connected'}</b>${baoRoom ? ` · trip ${esc(baoRoom.id.slice(0, 8))}…` : ''} · ${baoToday} talk(s) today.</p>
+      <p>Bao answers with ChatGPT (OpenAI) through the family's Orbit server, using the same key as Orbit's chat. The key never comes to this iPad. Each question, the child's first name, the trip outline and the name of the place you're at go to the AI to get an answer. Needs internet. Fun facts, Chinese words, the map and Bao's voice work offline.</p>
+      <label for="baolink">Paste the family Orbit trip link (once)</label><input type="text" id="baolink" placeholder="${baoRoom ? 'Connected. Paste again only to change it.' : 'https://…#room=…&key=…'}" autocomplete="off">
+      <label for="baolim">Talks per day on this iPad</label><input type="number" id="baolim" min="5" max="60" value="${baoLimit}">
+      <div class="row checks"><label><input type="checkbox" id="baoon" ${baoOn ? 'checked' : ''}> Bao can chat</label><label><input type="checkbox" id="baomute" ${baoMute ? 'checked' : ''}> Bao stays quiet (no voice)</label></div>
+      <div class="row"><button class="btn small teal" id="baosave">Save</button><button class="btn small ghost" id="baoforget">Disconnect</button></div>
+      <details class="bao-read"><summary>Read Bao's chats (${baoLog.length})</summary>${baoLog.length ? baoLog.slice(-60).reverse().map(l => `<p><small>${new Date(l.t).toLocaleString('en-GB', { timeZone:'Asia/Taipei', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small><br><b>${esc(name)}:</b> ${esc(l.me)}<br><b>Bao:</b> ${esc(l.bao)}</p>`).join('') : '<p>No chats yet.</p>'}
+        ${baoLog.length ? '<button class="btn small ghost" id="baoclear">Clear chat history</button>' : ''}</details>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>📍 Bao knows where we are</label>
+      <p>Uses this iPad's location to show Bao on the map and to let Bao cheer when you reach a new place. The location stays on this iPad and is never saved; only the place name (like "Cingjing") goes into Bao's chat. A Wi-Fi-only iPad often can't find itself on the road. Then Bao follows the trip plan.</p>
+      <p>Now: <b>${esc(Where.label(w))}</b> (${w.how === 'gps' ? 'from location' : 'from the trip plan'})</p>
+      <div class="row checks"><label><input type="checkbox" id="whereon" ${whereOn ? 'checked' : ''}> Use this iPad's location</label></div>
+      <div class="row"><button class="btn small teal" id="wheresave">Save</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>☁️ OneDrive auto-upload</label>
+      <p>Status: <b class="status">${!clientId ? 'Not set up' : tok && tok.refresh ? 'Connected' : 'Needs sign-in'}</b> · ${all.filter(i => !i.synced).length} item(s) waiting · ${all.length} saved on this iPad.</p>
+      <p>Files go to <b>OneDrive › Apps › (this app) › ${esc(folder)}</b>, one folder per day. The app can only see its own folder.</p>
+      <label for="cid">App (client) ID from Microsoft Entra</label><input type="text" id="cid" value="${esc(clientId || '')}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+      <label for="fold">Folder name</label><input type="text" id="fold" value="${esc(folder)}">
+      <p>Redirect URI to register (Single-page application): <b>${esc(Sync.redirect())}</b></p>
+      <div class="row"><button class="btn small teal" id="savecfg">Save</button><button class="btn small" id="signin">Sign in to OneDrive</button><button class="btn small ghost" id="syncnow">Upload now</button><button class="btn small ghost" id="signout">Disconnect</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>💾 Manual backup (no setup needed)</label>
+      <p>Shares every drawing, stamp, photo and page as files. Choose <b>OneDrive</b> or <b>Save to Files</b> in the share sheet.</p>
+      <div class="row"><button class="btn small teal" id="shareall">📤 Share everything</button><button class="btn small ghost" id="sharenew">📤 Share only new since last backup</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
+      <label>📱 Storage on this iPad</label>
+      <p>${est ? `Using ${(est.usage / 1e6).toFixed(1)} MB.` : ''} ${persisted ? 'Protected from automatic clean-up ✅' : 'Not yet protected from automatic clean-up.'}</p>
+      <div class="row"><button class="btn small ghost" id="persist">Protect storage</button><button class="btn small ghost" id="wipe">Delete everything</button></div>
+      <p>Tip: add this app to the Home Screen (Share › Add to Home Screen) so it works offline in the car and keeps its storage.</p>
+    </div>
+  </div>`;
+  $('#savepromise').onclick = async () => { await DB.kset('promises', { p3:$('#p3').value.trim().slice(0, 60), p7:$('#p7').value.trim().slice(0, 60) }); toast('Prizes saved 🏆'); };
+  $('#savename').onclick = async () => { await DB.kset('name', $('#nm').value.trim() || KID); toast('Saved'); };
+  $('#baosave').onclick = async () => {
+    const link = $('#baolink').value.trim();
+    if (link) {
+      const m = link.match(/room=([0-9a-f-]{36}).*?key=([0-9a-f]{64})/i);
+      if (!m) return toast('That link has no room and key in it. Copy the full Orbit share link.', 3500);
+      await DB.kset('bao-room', { id:m[1], key:m[2] });
+    }
+    await DB.kset('bao-limit', Math.min(60, Math.max(5, parseInt($('#baolim').value, 10) || 40)));
+    await DB.kset('bao-on', $('#baoon').checked); await DB.kset('bao-mute', $('#baomute').checked); Buddy.mute = $('#baomute').checked;
+    toast('Saved'); render();
+  };
+  $('#wheresave').onclick = async () => {
+    const on = $('#whereon').checked; await DB.kset('where-on', on);
+    if (!on) { Where.stop(); Where.fix = null; return toast('Location off. Bao follows the trip plan.'); }
+    if (!navigator.geolocation) return toast('This iPad has no location.');
+    navigator.geolocation.getCurrentPosition(p => { Where.got(p); toast('Location on 📍'); render(); },
+      () => toast('The iPad said no. Allow location for this app in Settings › Privacy › Location Services.', 4500), { enableHighAccuracy:false, timeout:20000 });
+    Where.start();
+  };
+  $('#baoforget').onclick = async () => { await DB.kdel('bao-room'); await DB.kset('bao-on', false); toast('Bao disconnected'); render(); };
+  if ($('#baoclear')) $('#baoclear').onclick = async () => { if (confirm("Clear Bao's chat history on this iPad?")) { await DB.kdel('bao-log'); render(); } };
+  $('#savecfg').onclick = async () => { await DB.kset('od-client', $('#cid').value.trim()); await DB.kset('od-folder', $('#fold').value.trim() || 'Taiwan Passport 2026'); toast('Saved'); render(); };
+  $('#signin').onclick = async () => { await DB.kset('od-client', $('#cid').value.trim()); Sync.signIn(); };
+  $('#syncnow').onclick = async () => { await Sync.run(); toast(Sync.state === 'ok' ? 'All uploaded ☁️' : 'Not uploaded: ' + Sync.state); render(); };
+  $('#signout').onclick = async () => { await DB.kdel('od-token'); toast('Disconnected'); render(); };
+  const shareFiles = async onlyNew => {
+    const last = (await DB.kget('last-share')) || 0;
+    const list = (await DB.all()).filter(i => i.blob && (!onlyNew || i.updated > last));
+    if (!list.length) return toast('Nothing new to share');
+    const files = list.map(i => new File([i.blob], `${i.day ? 'Day' + i.day + '-' : ''}${i.name || i.id}`, { type:i.blob.type }));
+    try {
+      if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files }); await DB.kset('last-share', Date.now()); }
+      else { for (const f of files) { await shareBlob(f, f.name); await sleep(300); } await DB.kset('last-share', Date.now()); }
+    } catch (e) { if (e.name !== 'AbortError') toast('Could not share: ' + e.message); }
+  };
+  $('#shareall').onclick = () => shareFiles(false);
+  $('#sharenew').onclick = () => shareFiles(true);
+  $('#persist').onclick = async () => { const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false; toast(ok ? 'Storage protected ✅' : 'iPad said no: add to Home Screen first'); render(); };
+  $('#wipe').onclick = async () => {
+    if (!confirm('Delete ALL drawings, stamps, photos and pages on this iPad? This cannot be undone.')) return;
+    if (prompt('Type DELETE to confirm') !== 'DELETE') return;
+    indexedDB.deleteDatabase('taiwan-passport-2026'); DB.db = null; toast('Deleted'); go('#/');
+  };
+};
+
+/* =========================================================== boot */
+(async () => {
+  await DB.open();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  await Sync.handleRedirect();
+  Buddy.mount();
+  render();
+  Sync.kick();
+  Where.start();   // only if a grown-up turned location on; only while the app is open
+  document.addEventListener('visibilitychange', () => document.hidden ? Where.stop() : Where.start());
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
