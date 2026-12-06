@@ -142,6 +142,7 @@ async function bookPage(i, seen) {
     <div class="b-nav"><button class="btn ghost" data-go="#/learn/${prev + 1}">⬅️ Back a page</button><button class="btn" data-go="#/learn/${next + 1}">Next page ➡️</button></div>
   </div>`;
   if (seen.length === BOOK.length) toast('You read the WHOLE book! ⭐');
+  if (Hint.fresh('learn-read')) Hint.show([{ at: '#b-read', label: 'Bao reads it to you' }], { key: 'learn-read' });
   $('#b-read').onclick = () => Voice.say(`${e.en}. In Chinese, ${e.zh}. ${e.facts.join(' ')}`);
   $$('.b-say').forEach(b => b.onclick = () => Voice.say(e.facts[+b.dataset.k]));
   cleanup = () => Voice.stop();

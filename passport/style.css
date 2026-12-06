@@ -684,3 +684,59 @@ body[data-screen="guard"] #buddy{display:none}
   .b-facts li{font-size:19px}
   .b-nav .btn{padding:0 14px;font-size:19px}
 }
+.anim-z{animation:a-zwalk 1s ease-in-out infinite alternate}
+@keyframes a-zwalk{from{transform:rotate(-4deg) translateX(3px)}to{transform:rotate(3deg) translateX(-3px)}}
+
+/* ---------- the show-me hand ---------- */
+.hint-hand{position:fixed;left:0;top:0;z-index:70;pointer-events:none;will-change:transform}
+.hint-hand .fing{position:absolute;left:-22px;top:-6px;font-size:52px;line-height:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35));transform-origin:50% 0;transition:transform .15s}
+.hint-hand.tap .fing{animation:h-tap .55s ease-in-out}
+.hint-hand.press .fing{transform:scale(.86) translateY(4px)}
+.hint-hand .rip{position:absolute;left:-28px;top:-28px;width:56px;height:56px;border-radius:50%;border:5px solid #fff;box-shadow:0 0 0 3px rgba(229,83,61,.7);opacity:0}
+.hint-hand.tap .rip{animation:h-rip .55s ease-out}
+.hint-hand.hold .rip{animation:h-rip 1s ease-out infinite}
+.hint-hand .lbl{position:absolute;left:30px;top:44px;white-space:nowrap;background:#fff6e6;color:#5a2a1c;font:800 17px/1.2 inherit;font-family:inherit;padding:7px 13px;border-radius:99px;border:3px solid #e5533d;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+@keyframes h-tap{0%,100%{transform:none}45%{transform:scale(.84) translateY(5px)}}
+@keyframes h-rip{0%{opacity:.95;transform:scale(.35)}100%{opacity:0;transform:scale(1.5)}}
+@media (prefers-reduced-motion:reduce){.hint-hand{transition:none!important}}
+.hint-hand.flip .lbl{left:auto;right:24px}
+
+/* ---------- screen revision, Dec 2026: phone layouts for the making screens ---------- */
+body:is([data-screen=draw],[data-screen=journal],[data-screen=board],[data-screen=stamp]) #buddy{position:absolute}   /* scrolls away with the header, never over the page */
+.card .b img{width:66%;height:auto;filter:drop-shadow(0 3px 0 rgba(0,0,0,.15))}
+.gate{position:fixed;inset:0;z-index:65;background:rgba(43,35,64,.5);display:grid;place-items:center;padding:20px;animation:fadein .2s}
+.gate-card{background:var(--paper);border-radius:24px;padding:22px;max-width:360px;width:100%;text-align:center;box-shadow:var(--shadow)}
+.gate-card h3{font-family:var(--display);font-size:24px;margin:0 0 6px}
+.gate-card p{font-size:20px;margin:0 0 14px}
+.gate-opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.gate-opts .btn{min-height:64px;font-size:26px}
+.p-jump{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin-bottom:6px;scrollbar-width:none}
+.p-jump .chip{flex:none;min-height:44px;cursor:pointer}
+.form{scroll-margin-top:12px}
+@media (max-width:700px){
+  .prompt{flex-wrap:wrap;font-size:20px;padding:10px 14px}
+  .prompt #pages{margin-left:0;width:100%}
+  .board-wrap{gap:12px}
+  .board{height:min(52vh,calc((100vw - 32px) * 1.414));width:auto;max-width:100%;margin:0 auto}
+  .tray{max-height:none;padding:10px 12px}
+  .tray h4{margin:4px 4px 6px;font-size:17px}
+  .tray .grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:78px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+  .tray .grid button{width:78px;scroll-snap-align:start}
+  .tray .grid .note{grid-column:auto!important;white-space:normal;width:280px}
+  .mem{gap:10px}
+  .jbox .faces{justify-content:space-between}
+}
+/* phone held sideways: the page and its tools side by side, so nothing needs scrolling */
+@media (orientation:landscape) and (max-height:520px) and (max-width:999px){
+  .draw-main{display:grid;grid-template-columns:auto minmax(220px,1fr);gap:12px;align-items:start;justify-content:center}
+  .draw-main .canvas-box{width:min(calc(100vw - 300px), calc((100vh - 110px) * 4 / 3))}
+  .draw-main.j .canvas-box{width:min(calc(100vw - 300px), calc((100vh - 110px) * 2))}
+  .side{display:flex;flex-direction:column;gap:8px;margin-top:0!important;max-height:calc(100vh - 100px);overflow:auto}
+  .side .swatch{width:40px;height:40px}
+  .side .tool{min-width:52px;height:52px}
+  .side .spacer{display:none}
+  .side .btn{width:100%}
+  .board-wrap{grid-template-columns:auto minmax(240px,1fr);justify-content:center;gap:12px}
+  .board{height:calc(100vh - 116px);width:auto}
+  .tray{max-height:calc(100vh - 100px)}
+}
