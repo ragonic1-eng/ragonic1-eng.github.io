@@ -1873,7 +1873,15 @@ routes.parent = async () => {
   Sync.kick();
   Where.start();   // only if a grown-up turned location on; only while the app is open
   document.addEventListener('visibilitychange', () => document.hidden ? Where.stop() : Where.start());
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // A new version takes over in the background. Reload into it at the home screen, never in the middle of a drawing.
+    const had = !!navigator.serviceWorker.controller; let fresh = false;
+    const home = () => !location.hash || location.hash === '#/';
+    const reloadIfHome = () => { if (fresh && home()) { fresh = false; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; reloadIfHome(); } });
+    addEventListener('hashchange', reloadIfHome);
+    navigator.serviceWorker.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
+  }
 })();
 
 /* =========================================================== SCROLL CUES */
