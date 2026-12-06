@@ -58,13 +58,15 @@ const Sound = (() => {
       [72, 76, 79, 84].forEach(m => tone(sfxBus, t + .5, hz(m), 1.2, { vol: .09, type: 'triangle' }));
     },
     boop() { const t = ctx.currentTime; tone(sfxBus, t, hz(67), .15, { vol: .2, type: 'triangle' }); tone(sfxBus, t + .13, hz(62), .24, { vol: .18, type: 'triangle' }); },
+    aww() { SFX.boop(); },
+    cheer() { SFX.fanfare(); },
     squeak() { const t = ctx.currentTime; tone(sfxBus, t, 700, .2, { vol: .24, f2: 1500, glide: .08 }); tone(sfxBus, t + .1, 1500, .12, { vol: .11, f2: 1100, glide: .06 }); },
   };
   /* ------------------------------------------------ recorded sounds and music (loaded after the first tap) */
   const FILES = { drop: 'drop', drop2: 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare', boop: 'boop',
-                  giggle: 'giggle', bloop: 'bloop', sunny: 'music-sunny', calm: 'music-calm' };
+                  giggle: 'giggle', bloop: 'bloop', aww: 'aww', cheer: 'cheer', sunny: 'music-sunny', calm: 'music-calm', night: 'music-night' };
   const SAMPLE = { drop: () => Math.random() < .5 ? 'drop' : 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare',
-                   boop: 'boop', squeak: 'giggle', bloop: 'bloop' };
+                   boop: 'boop', squeak: 'giggle', bloop: 'bloop', aww: 'aww', cheer: 'cheer' };
   const buf = {}, loading = {};
   function load(k) {
     if (!loading[k]) loading[k] = fetch(`audio/${FILES[k]}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
@@ -114,8 +116,8 @@ const Sound = (() => {
       step = (step + 1) % STEPS; if (!step) loop++;
     }
   }
-  // sunny track everywhere, the calm lullaby on the journal pages
-  const mood = () => /^#\/journal/.test(location.hash) ? 'calm' : 'sunny';
+  // sunny track everywhere, the calm lullaby on the journal pages, a night-market tune on Taipei day (day 6)
+  const mood = () => /^#\/journal/.test(location.hash) ? 'calm' : /^#\/\w+\/6(\/|$)/.test(location.hash) ? 'night' : 'sunny';
   function level() { const v = srcNode ? .55 : MUSIC_VOL; return ducked ? v * .3 : v; }
   function setBus(tc = .5) { musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(level(), ctx.currentTime, tc); }
   function startMusic() {

@@ -772,7 +772,7 @@ routes.bingo = async n => {
     const i = +c.dataset.i; on[i] = !on[i]; c.classList.toggle('on', on[i]);
     await DB.kset('bingo-' + n, on);
     const k = LINES.filter(l => l.every(j => on[j])).length;
-    if (k > had) confetti(['🎯', '🎉', d.bingo[i][0], '⭐']);
+    if (k > had) { Sound.play('cheer'); confetti(['🎯', '🎉', d.bingo[i][0], '⭐']); }
     if (on[i]) { Sound.play('chime'); c.classList.remove('wiggle'); void c.offsetWidth; c.classList.add('wiggle'); }
     if (on.every(Boolean)) confetti(['🏆', '🎉', '⭐', '🥳']);
     had = k; banner();
@@ -831,7 +831,7 @@ routes.match = async () => {
         confetti(['🃏', '🎉', '⭐', '🏅']);
         if (!best || moves < best) { await DB.kset('match-best', moves); toast(`New record: ${moves} moves! 🏅`, 3000); } else toast(`You did it in ${moves} moves! 🎉`, 3000);
       }
-    } else { lock = true; await sleep(800); a.up = b.up = false; ea.classList.remove('up'); eb.classList.remove('up'); lock = false; }
+    } else { lock = true; setTimeout(() => Sound.play('aww'), 300); await sleep(800); a.up = b.up = false; ea.classList.remove('up'); eb.classList.remove('up'); lock = false; }
   });
 };
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
