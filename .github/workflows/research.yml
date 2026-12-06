@@ -62,10 +62,10 @@ jobs:
           PY
       - name: Deploy secured edge function
         run: |
-          supabase functions deploy research-place --project-ref "$SUPABASE_PROJECT_REF" --use-api
-          supabase functions deploy google-places --project-ref "$SUPABASE_PROJECT_REF" --use-api
-          supabase functions deploy orbit-chat --project-ref "$SUPABASE_PROJECT_REF" --use-api
-          supabase functions deploy bao-chat --project-ref "$SUPABASE_PROJECT_REF" --use-api
+          supabase functions deploy research-place --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
+          supabase functions deploy google-places --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
+          supabase functions deploy orbit-chat --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
+          supabase functions deploy bao-chat --project-ref "$SUPABASE_PROJECT_REF" --use-api --yes
       - name: Verify function and server-side key readiness
         run: |
           python3 - <<'PY'
