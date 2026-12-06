@@ -215,12 +215,16 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v19';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v20';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
 let cleanup = null;
 async function render() {
+  // The family's Orbit trip link (…/passport/#room=…&key=…) connects Bao in one tap: on a fresh load, and also when the
+  // passport is already open in the tab (then only the # part changes and the page does not reload).
+  const trip = location.hash.match(/room=([0-9a-f-]{36}).*?key=([0-9a-f]{64})/i);
+  if (trip) { await DB.kset('bao-room', { id: trip[1], key: trip[2] }); await DB.kset('bao-on', true); history.replaceState(null, '', location.pathname + '#/'); setTimeout(() => toast('🐻 Bao is connected!', 3000), 600); }
   if (cleanup) { try { cleanup(); } catch (_) {} cleanup = null; }
   Hint.stop();
   const [, name = '', a, b] = (location.hash || '#/').split('/');
@@ -1870,9 +1874,6 @@ routes.parent = async () => {
   await Sync.handleRedirect();
   Buddy.mount();
   if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));   // game.js and learn.js add their screens first
-  // Opening the passport with the family's Orbit trip link (…/passport/#room=…&key=…) connects Bao in one tap.
-  const trip = location.hash.match(/room=([0-9a-f-]{36}).*?key=([0-9a-f]{64})/i);
-  if (trip) { await DB.kset('bao-room', { id: trip[1], key: trip[2] }); await DB.kset('bao-on', true); history.replaceState(null, '', location.pathname + '#/'); setTimeout(() => toast('🐻 Bao is connected!', 3000), 600); }
   render();
   Sync.kick();
   Where.start();   // only if a grown-up turned location on; only while the app is open
