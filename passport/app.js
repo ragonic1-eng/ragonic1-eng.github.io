@@ -176,6 +176,10 @@ routes[''] = async () => {
       ${Sound.buttons()}
       <div class="cloud" id="cloud-chip"></div>
     </div>
+    <h2 class="h-play">Play &amp; learn</h2>
+    <div class="h-tiles">${[['#/guard', ICON('lantern'), 'Night Market Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
+      ['#/book', ICON('passport'), 'My Memory Book', '#e5533d'], ['#/rewards', ICON('present'), 'Treasure Chest', '#e0a21c']]
+      .map(([to, pic, t, c]) => `<button class="h-tile" style="--c:${c}" data-go="${to}"><img src="${pic}" alt=""><b>${t}</b></button>`).join('')}</div>
     <div class="days">${DAYS.map((d, i) => {
       const cnt = items.filter(x => x.day === d.n).length;
       return `<button class="day-card ${today === d.n ? 'today' : ''}" style="--c:${d.c};--tilt:${[-1.2, .9, -.6, 1.3, -1, .7, -.8][i]}deg" data-go="#/day/${d.n}">
@@ -187,11 +191,6 @@ routes[''] = async () => {
       </button>`; }).join('')}
       <button class="day-card map-card" style="--c:#1f8a8a;--tilt:1deg" data-go="#/map"><span class="tape"></span>
         <div class="num">BAO'S MAP</div><div class="emo"><img class="dpic" src="art/taiwan-map.svg" alt="" style="border-radius:14px"></div><h3>Where are we?</h3><div class="date">${esc(MapView.nowNext())}</div></button>
-    </div>
-    <div class="home-actions">
-      <button class="btn" data-go="#/book">📖 My Memory Book</button>
-      <button class="btn teal" data-go="#/match">🃏 Memory Game</button>
-      <button class="btn gold" data-go="#/rewards">🏆 My Treasure Chest</button>
     </div>
   </div>`;
   holdToOpen($('#gear'), () => go('#/parent'));
@@ -1194,18 +1193,8 @@ setInterval(() => { if (document.visibilityState === 'visible') Sync.kick(); }, 
 /* =========================================================== BAO BUDDY (always one tap away) */
 // Bao speaks with the iPad's own voices (works offline). Fun facts, Chinese words and screen tips are built in;
 // chatting needs internet and a grown-up to connect the family's Orbit trip in Grown-ups.
-const BAO_FACTS = {
-  0: ['Taiwan black bears have a cream V on their chest, just like me!', 'Taiwan is an island. People say it is shaped a bit like a sweet potato!', 'In Taiwan, people say hello like this: 你好 (nee-how).'],
-  1: ['Changi Airport has a garden full of real butterflies. Can you spot one?', 'Planes fly higher than the clouds. Look down at the fluffy cloud carpet!', 'Taiwan has thousands of 7-Eleven shops. Count how many you see!'],
-  2: ['Strawberries wear their seeds on the outside. About two hundred tiny seeds on one berry!', 'Dahu is a strawberry town. Its strawberries grow in the cool winter.', 'Cingjing is high up in the mountains, so it is chilly. Jacket on!', 'Hot pot means everyone cooks yummy things together in one bubbling pot.'],
-  3: ['Sheep need a haircut every year. Their wool is made into warm jumpers!', 'Horses can sleep standing up. Clever!', 'The Skywalk is a long path high up above the hills. It feels like walking in the sky!'],
-  4: ['Yingge is a pottery town. People there have made pots and bowls for about two hundred years.', 'Baby ducks follow the first big friend they see. That is why ducklings walk in a line!', 'Today we drive through a super long tunnel under the mountains. Count to a hundred inside!', 'Kumquats are tiny oranges. You can eat the skin too!'],
-  5: ['Capybaras are the biggest rodents in the world, and they love a warm bath!', 'A baby goat is called a kid. Just like you!', 'Night markets open when the sun goes down. Look at all the lights!'],
-  6: ['Taipei 101 was once the tallest building in the whole world!', 'On the Taipei MRT train, nobody eats or drinks. It stays super clean!', 'A carousel goes round and round. Which horse will you ride?'],
-  7: ['Planes fly about ten kilometres up in the sky. That is higher than mountains!', 'Thank you in Chinese is 謝謝 (sheh-sheh). Say it to the cabin crew!', 'Taiwan is about four and a half hours from Singapore by plane.'],
-};
 const SCREEN_LINES = {
-  '': n => n ? `Today is Day ${n}! ${dayOf(n).say}` : (Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? "We fly to Taiwan soon! Are you excited?" : "Hello! I'm Bao. Tap a day to look at our adventure!"),
+  '': n => n && dayOf(n) ? `Today is Day ${n}! ${dayOf(n).say}` : (Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? "We fly to Taiwan soon! Are you excited?" : "Hello! I'm Bao. Tap a day to look at our adventure!"),
   day: n => dayOf(n).say,
   draw: n => `Ooh, a drawing! ${pick(dayOf(n || 1).prompts)}`,
   stamp: () => "Take a photo of something special, and we'll turn it into a stamp!",
@@ -1215,18 +1204,25 @@ const SCREEN_LINES = {
   journal: () => 'How was your day? Pick a face, then tell me the best thing!',
   book: () => 'This is your memory book. Look at all the fun we had!',
   map: () => MapView.nowLine() + ' Tap a place and I will hop there!',
+  learn: () => "This is my book about Taiwan! Tap a picture and I'll read it to you.",
+  guard: () => 'Keep the rain puffs away from our snacks!',
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const noEmoji = s => s.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍]/gu, '').replace(/\s+/g, ' ').trim();
 
 const Voice = {
   en: null, zh: null,
+  // One Bao voice: a grown-up can choose it in Grown-ups (saved on this device); otherwise a light, friendly voice is picked.
+  // Both languages use the same raised pitch and pace, so Bao sounds like one bear cub, not two different people.
+  PITCH: 1.45,
   pick() {
     const vs = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
-    const en = vs.filter(v => /^en/i.test(v.lang));
-    this.en = en.find(v => /Samantha|Karen|Moira|Tessa|Catherine|Serena|Female/i.test(v.name)) || en[0] || null;
-    this.zh = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null;
+    const en = vs.filter(v => /^en/i.test(v.lang)), want = localStorage.getItem('bao-voice');
+    this.en = en.find(v => v.name === want) || en.find(v => /Samantha|Karen|Tessa|Catherine|Serena|Google US English|en-us-x-(sfg|tpc|iob)|Female/i.test(v.name)) || en[0] || null;
+    const zh = vs.filter(v => /zh[-_]TW|cmn[-_]TW/i.test(v.lang)), zhAny = vs.filter(v => /^(zh|cmn)/i.test(v.lang));
+    this.zh = zh.find(v => /Mei-?Jia|Female|x-(ctc|ctd)/i.test(v.name)) || zh[0] || zhAny[0] || null;
   },
+  english() { return ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => /^en/i.test(v.lang)); },
   // Chinese characters are read by a Taiwanese voice, everything else by an English one.
   say(text, done) {
     if (!('speechSynthesis' in window) || Buddy.mute) return done && done();
@@ -1237,7 +1233,7 @@ const Voice = {
     parts.forEach((p, i) => {
       const zh = /[㐀-鿿]/.test(p), u = new SpeechSynthesisUtterance(zh ? p : p.replace(/[()]/g, ', '));
       const v = zh ? this.zh : this.en; if (v) u.voice = v;
-      u.lang = zh ? 'zh-TW' : (v ? v.lang : 'en-GB'); u.pitch = zh ? 1.1 : 1.3; u.rate = zh ? .75 : .95;
+      u.lang = zh ? 'zh-TW' : (v ? v.lang : 'en-GB'); u.pitch = this.PITCH; u.rate = zh ? .8 : 1;
       if (i === parts.length - 1) { u.onend = u.onerror = () => { clearTimeout(this._duck); Sound.duck(false); done && done(); }; }
       speechSynthesis.speak(u);
     });
@@ -1260,8 +1256,8 @@ const Buddy = {
       <div class="bao-log" id="bao-log" aria-live="polite"></div>
       <form class="bao-type" id="bao-type" hidden><input id="bao-input" autocomplete="off" enterkeyhint="send" placeholder="Type, or tap 🎤 on the keyboard"><button class="btn small teal">Send</button></form>
       <div class="bao-btns">
-        <button class="btn teal big-talk" id="b-talk">🎤 Talk to Bao</button>
-        <button class="btn" id="b-fact">🌟 Fun fact</button>
+        <button class="btn teal big-talk" id="b-talk" data-quiet aria-label="Hold to talk to Bao"><span class="ring"></span><span class="mic">🎤</span><span class="lbl">Hold to talk to Bao</span><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+        <button class="btn" id="b-fact">📚 Fun fact</button>
         <button class="btn" id="b-word">🀄 Chinese word</button>
         <button class="btn ghost" id="b-again" aria-label="Say it again">🔊</button>
       </div></div>`;
@@ -1271,7 +1267,7 @@ const Buddy = {
     $('#b-fact').onclick = () => this.fact();
     $('#b-word').onclick = () => this.word();
     $('#b-again').onclick = () => this.last && this.speak(this.last);
-    $('#b-talk').onclick = () => this.listen();
+    this.wireTalk();
     $('#bao-type').onsubmit = e => { e.preventDefault(); const t = $('#bao-input').value.trim(); $('#bao-input').value = ''; if (t) this.ask(t); };
     DB.kget('bao-mute').then(m => { this.mute = !!m; });
   },
@@ -1287,7 +1283,7 @@ const Buddy = {
     $('#b-talk').hidden = !on;
     this.talk = []; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
     const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
-    this.bubble('bao', line + (on ? ' Tap the big button and talk to me!' : ''));
+    this.bubble('bao', line + (on ? ' Hold the big button and talk to me!' : ''));
     this.speak(line);   // first speech inside a tap also unlocks the iPad's voice for later replies
   },
   // The sheet slides away a little faster than it came in, then hides.
@@ -1322,7 +1318,13 @@ const Buddy = {
     const log = $('#bao-log'); const p = document.createElement('p'); p.className = who; p.textContent = text;
     log.appendChild(p); log.scrollTop = log.scrollHeight; return p;
   },
-  fact() { const d = this.day || taipeiToday(); const t = pick([...(BAO_FACTS[d] || []), ...BAO_FACTS[0]]); this.bubble('bao', t); this.speak(t); },
+  // A fun fact from Bao's Encyclopedia (learn.js) that fits the day, with a button to read the whole page.
+  fact() {
+    const i = pick(bookForDay(this.day || taipeiToday())), e = BOOK[i], t = `${e.en}! ${pick(e.facts)}`;
+    const p = this.bubble('bao', t), b = document.createElement('button');
+    b.className = 'btn small teal b-more'; b.textContent = '📚 Read more'; b.onclick = () => { this.hide(); go(`#/learn/${i + 1}`); };
+    p.append(b); this.speak(t);
+  },
   word() {
     const d = dayOf(this.day || taipeiToday()) || pick(DAYS); const [, en, zh] = pick(d.bingo);
     const t = `In Chinese, ${en.toLowerCase()} is ${zh}. Can you say ${zh}?`; this.bubble('bao', t); this.speak(t);
@@ -1335,17 +1337,34 @@ const Buddy = {
     Voice.stop();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return this.typeMode();
-    const rec = this.rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
-    const btn = $('#b-talk'); btn.classList.add('listening'); btn.textContent = "👂 I'm listening…"; this.pose('think');
+    const rec = this.rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true;   // keeps listening for as long as the button is held
+    const btn = $('#b-talk'), lbl = btn.querySelector('.lbl'); btn.classList.add('listening'); lbl.textContent = 'Listening… let go to send'; this.pose('think');
     let said = '', live = this.bubble('me live', '…');
     rec.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(' '); live.textContent = said; };
     rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.typeMode(); };
     rec.onend = () => {
-      btn.classList.remove('listening'); btn.textContent = '🎤 Talk to Bao'; this.rec = null; live.classList.remove('live');
-      if (said.trim()) this.ask(said.trim(), live); else { live.remove(); this.pose('wave'); }
+      btn.classList.remove('listening'); lbl.textContent = 'Hold to talk to Bao'; this.rec = null; live.classList.remove('live');
+      if (said.trim()) this.ask(said.trim(), live);
+      else { live.remove(); this.pose('wave'); if (Date.now() - this.downAt < 700) this.bubble('bao', 'Keep your finger on the button while you talk, then let go!'); }
     };
-    btn.onclick = () => { if (this.rec) this.rec.stop(); else this.listen(); };
     try { rec.start(); } catch (_) { this.typeMode(); }
+  },
+  // Push to talk: hold the big button while talking, let go to send. The button sinks and glows while it is held.
+  wireTalk() {
+    const btn = $('#b-talk');
+    const down = e => {
+      e.preventDefault(); if (this.holding) return;
+      this.holding = true; this.downAt = Date.now(); btn.classList.add('holding'); Sound.play('bloop'); this.listen();
+      if (!btn.classList.contains('listening')) btn.classList.remove('holding');   // no microphone here, so the keyboard opened instead
+    };
+    const up = () => {
+      if (!this.holding) return; this.holding = false; btn.classList.remove('holding'); Sound.play('pop');
+      if (this.rec) try { this.rec.stop(); } catch (_) {}
+    };
+    btn.addEventListener('touchstart', down, { passive: false });   // a touch counts as a tap for the iPad's microphone permission
+    btn.addEventListener('mousedown', down);
+    ['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(ev => btn.addEventListener(ev, up));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
   },
   typeMode() { $('#bao-type').hidden = false; $('#bao-input').focus(); },
   async ask(text, shown) {
@@ -1618,6 +1637,8 @@ routes.parent = async () => {
       <label for="baolink">Paste the family Orbit trip link (once)</label><input type="text" id="baolink" placeholder="${baoRoom ? 'Connected. Paste again only to change it.' : 'https://…#room=…&key=…'}" autocomplete="off">
       <label for="baolim">Talks per day on this iPad</label><input type="number" id="baolim" min="5" max="60" value="${baoLimit}">
       <div class="row checks"><label><input type="checkbox" id="baoon" ${baoOn ? 'checked' : ''}> Bao can chat</label><label><input type="checkbox" id="baomute" ${baoMute ? 'checked' : ''}> Bao stays quiet (no voice)</label></div>
+      <label for="baovoice">Bao's voice on this device</label>
+      <div class="row"><select id="baovoice"><option value="">Automatic</option>${Voice.english().map(v => `<option ${localStorage.getItem('bao-voice') === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select><button class="btn small ghost" id="baovtest">🔊 Test</button></div>
       <div class="row"><button class="btn small teal" id="baosave">Save</button><button class="btn small ghost" id="baoforget">Disconnect</button></div>
       <details class="bao-read"><summary>Read Bao's chats (${baoLog.length})</summary>${baoLog.length ? baoLog.slice(-60).reverse().map(l => `<p><small>${new Date(l.t).toLocaleString('en-GB', { timeZone:'Asia/Taipei', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small><br><b>${esc(name)}:</b> ${esc(l.me)}<br><b>Bao:</b> ${esc(l.bao)}</p>`).join('') : '<p>No chats yet.</p>'}
         ${baoLog.length ? '<button class="btn small ghost" id="baoclear">Clear chat history</button>' : ''}</details>
@@ -1652,6 +1673,8 @@ routes.parent = async () => {
   </div>`;
   $('#savepromise').onclick = async () => { await DB.kset('promises', { p3:$('#p3').value.trim().slice(0, 60), p7:$('#p7').value.trim().slice(0, 60) }); toast('Prizes saved 🏆'); };
   $('#savename').onclick = async () => { await DB.kset('name', $('#nm').value.trim() || KID); toast('Saved'); };
+  $('#baovoice').onchange = e => { e.target.value ? localStorage.setItem('bao-voice', e.target.value) : localStorage.removeItem('bao-voice'); Voice.pick(); };
+  $('#baovtest').onclick = () => Voice.say("Hi! I'm Bao. 你好! Let's go on an adventure!");
   $('#baosave').onclick = async () => {
     const link = $('#baolink').value.trim();
     if (link) {
