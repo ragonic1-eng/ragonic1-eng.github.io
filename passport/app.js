@@ -1869,6 +1869,9 @@ routes.parent = async () => {
   await Sync.handleRedirect();
   Buddy.mount();
   if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));   // game.js and learn.js add their screens first
+  // Opening the passport with the family's Orbit trip link (…/passport/#room=…&key=…) connects Bao in one tap.
+  const trip = location.hash.match(/room=([0-9a-f-]{36}).*?key=([0-9a-f]{64})/i);
+  if (trip) { await DB.kset('bao-room', { id: trip[1], key: trip[2] }); await DB.kset('bao-on', true); history.replaceState(null, '', location.pathname + '#/'); setTimeout(() => toast('🐻 Bao is connected!', 3000), 600); }
   render();
   Sync.kick();
   Where.start();   // only if a grown-up turned location on; only while the app is open
