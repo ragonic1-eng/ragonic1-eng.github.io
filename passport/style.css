@@ -830,3 +830,76 @@ body:is([data-screen=draw],[data-screen=journal],[data-screen=board],[data-scree
 .cue-arrow.x{animation-name:cue-bob-x}
 @keyframes cue-bob{to{transform:translateY(6px)}}@keyframes cue-bob-x{to{transform:translateX(6px)}}
 .bao-ver{display:block;text-align:right;font-size:11px;color:#b9ab90;margin-top:4px}
+
+/* ---------- Fun Camera (Dec 2026): picture fills the screen, stickers on top, big buttons always in view ---------- */
+body[data-screen="camera"]{background:#1f1a2e}
+body[data-screen="camera"] #buddy{display:none}
+body[data-screen="camera"] #app{padding:calc(10px + var(--safe-t)) 12px calc(10px + var(--safe-b))}
+.screen.cam{max-width:none;height:calc(100dvh - 20px - var(--safe-t) - var(--safe-b));display:flex;flex-direction:column;gap:10px}
+.cam-top{display:flex;align-items:center;gap:12px;color:#fff;min-height:56px}
+.cam-top b{font-family:var(--display);font-size:28px}
+.cam-day{margin-left:auto;background:var(--c);color:#fff;font-family:var(--display);font-size:16px;padding:6px 14px;border-radius:99px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+.cam-main{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.cam-box{flex:1;min-height:0;position:relative;display:grid;place-items:center}
+.cam-stage{position:relative;overflow:hidden;border-radius:22px;background:#000;box-shadow:0 0 0 4px rgba(255,255,255,.15);touch-action:none;user-select:none;-webkit-user-select:none}
+.cam-stage video,.cam-stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:block}
+.cam-stage video.mirror{transform:scaleX(-1)}
+.cam-layer{position:absolute;inset:0}
+.cs{position:absolute;touch-action:none;cursor:grab}
+.cs img{display:block;width:100%;height:auto;pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
+.cs .e{display:block;text-align:center;line-height:1;pointer-events:none}
+.cs.sel{outline:3px dashed #fff;outline-offset:4px;border-radius:12px}
+.cam-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;text-align:center;padding:20px;font-family:var(--display)}
+.cam-msg span{font-size:64px}.cam-msg b{font-size:26px}.cam-msg small{font-size:17px;opacity:.8}
+.cam-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.cam-flash.go{animation:camflash .45s ease-out}
+@keyframes camflash{0%{opacity:.95}100%{opacity:0}}
+.cam-tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;min-height:64px;align-items:center}
+.cam-tools .tool{min-width:60px;height:60px;font-size:26px}
+.cam-tip{color:#fff;font-family:var(--display);font-size:19px;text-align:center;opacity:.9;padding:0 8px}
+.cam-side{display:flex;flex-direction:column;gap:10px}
+.cam-tabs{display:flex;gap:8px;justify-content:center}
+.cam-tab{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;border-radius:16px;background:rgba(255,255,255,.12);color:#fff;font-family:var(--display);font-size:14px}
+.cam-tab img{width:42px;height:42px;object-fit:contain}
+.cam-tab.on{background:var(--mustard);color:var(--ink)}
+.cam-row{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:4px 2px 8px;min-height:104px;align-items:center;scrollbar-width:none}
+.cam-row::-webkit-scrollbar{display:none}
+.cam-row .cam-tip{width:100%;font-size:17px}
+.cam-pick{flex:0 0 auto;width:92px;height:92px;border-radius:20px;background:#fffaf0;box-shadow:0 4px 0 rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px}
+.cam-pick img{width:100%;height:100%;min-height:0;object-fit:contain;flex:1}
+.cam-pick span{font-family:var(--display);font-size:13px;line-height:1.1;color:var(--ink);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cam-pick.emo{font-size:52px}
+.cam-pick:active{transform:scale(.92)}
+.cam-ctrl{display:flex;align-items:center;justify-content:center;gap:22px;min-height:100px;position:relative}
+.cam-ctrl .btn{flex:1;max-width:260px}
+.cam-shutter{width:96px;height:96px;border-radius:50%;background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.35);display:grid;place-items:center}
+.cam-shutter i{width:76px;height:76px;border-radius:50%;background:var(--tomato);border:4px solid #fff;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15)}
+.cam-shutter:active i{transform:scale(.88)}
+.cam-side-btn{width:76px;height:76px;border-radius:22px;background:rgba(255,255,255,.14);color:#fff;font-size:32px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.cam-side-btn small{font-family:var(--display);font-size:13px;margin-top:4px}
+.cam-thumb{position:absolute;left:4px;width:64px;height:64px;border-radius:14px;background:#000 center/cover;box-shadow:0 0 0 3px #fff}
+@media (max-width:600px){
+  .cam-top b{font-size:22px}
+  .cam-pick{width:80px;height:80px}.cam-row{min-height:90px}
+  .cam-shutter{width:84px;height:84px}.cam-shutter i{width:66px;height:66px}
+  .cam-side-btn{width:64px;height:64px;font-size:28px}.cam-ctrl{gap:14px;min-height:90px}
+  .cam-thumb{width:52px;height:52px}
+  .cam-tab img{width:34px;height:34px}.cam-tab{font-size:12px}
+  .cam-tools .tool{min-width:52px;height:54px;font-size:22px}
+}
+/* sideways phone / iPad: picture on the left, stickers and buttons on the right */
+.cam-left{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+@media (orientation:landscape){
+  .cam-main{flex-direction:row}
+  .cam-side{width:min(380px,40vw);justify-content:flex-end}
+  .cam-row{flex-wrap:wrap;overflow-x:hidden;overflow-y:auto;align-content:flex-start;justify-content:center;flex:1;min-height:0}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .cam-top{min-height:40px}.cam-top b{font-size:20px}.screen.cam{gap:4px}
+  .cam-tab img{width:28px;height:28px}.cam-tab span{display:none}
+  .cam-pick{width:64px;height:64px}.cam-ctrl{min-height:76px;gap:10px}
+  .cam-shutter{width:72px;height:72px}.cam-shutter i{width:56px;height:56px}
+  .cam-side-btn{width:56px;height:56px;font-size:24px}.cam-thumb{width:46px;height:46px}
+  .cam-tools{min-height:50px}.cam-tools .tool{min-width:46px;height:46px;font-size:20px}.cam-tools .tool small{display:none}
+}
+.cam-side-btn[hidden],.cam-thumb[hidden]{display:none}
