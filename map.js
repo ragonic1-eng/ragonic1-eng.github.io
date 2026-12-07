@@ -189,6 +189,7 @@
   map=L.map(el('map'),{zoomControl:true,scrollWheelZoom:true}).setView([23.7,121],7);
   L.tileLayer(config.tileUrl||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · routes <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a>'}).addTo(map);
   layer=L.layerGroup().addTo(map);
+  if(herePos)here(herePos);
  }
  function popup(s,n){
   // Guessed pins have no saved place yet: link to the point and say it's a guess.
@@ -283,5 +284,8 @@
  addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(visible())drawPanel()},200)});
  // A flight's two airports, for the place editor's travel check (it measures from the airport you land at).
  function flightEnds(c){if(!isFlight(c))return null;const r=flightRoute(c);return {flight:true,from:r&&{code:r[0],...AIRPORTS[r[0]]},to:r&&{code:r[1],...AIRPORTS[r[1]]}}}
- window.orbitMap={refresh,current:()=>last,focus:focusCard,flightEnds,view:()=>map&&{lat:map.getCenter().lat,lon:map.getCenter().lng,zoom:map.getZoom()}};
+ let hereDot=null,herePos=null;
+ // Our own position (from here.js), shown as a blue dot. It never leaves this device.
+ function here(p){herePos=p;if(!map)return;if(!p){hereDot?.remove();hereDot=null;return}if(!hereDot)hereDot=L.circleMarker([p.lat,p.lon],{radius:9,color:'#fff',weight:3,fillColor:'#2f7de1',fillOpacity:1}).bindTooltip('We’re here').addTo(map);else hereDot.setLatLng([p.lat,p.lon])}
+ window.orbitMap={here,refresh,current:()=>last,focus:focusCard,flightEnds,view:()=>map&&{lat:map.getCenter().lat,lon:map.getCenter().lng,zoom:map.getZoom()}};
 })();

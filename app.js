@@ -75,7 +75,7 @@ function render(){
  let cursor=d.start;$('timeline').innerHTML=d.cards.map((c,i)=>{const start=cursor;cursor+=c.duration;return quietLeg(c)?'':compactCard(d,c,i,start,cursor)}).join('')||'<p class="empty">Add your first activity to start the day.</p>';
  const earlier=document.createElement('button');earlier.className='add-earlier';earlier.textContent='＋ Add an earlier activity';earlier.onclick=()=>{openEditor(null,0);$('activityStart').value=fmt(Math.max(0,d.start-60));scheduleHint();$('activityStart').focus()};$('timeline').prepend(earlier);
  $('undo').disabled=!history.length;$('mobileUndo').disabled=!history.length;renderLibrary();updateTripClock();revealSelectedDay();$('mobileSaveStatus').textContent=$('saveStatus').textContent;
- window.orbitMap?.refresh();window.orbitPlaces?.dayGuides?.();
+ window.orbitMap?.refresh();window.orbitPlaces?.dayGuides?.();window.orbitHere?.paint();
 }
 // Drives between stops ("Drive Dahu → Puli") are travel legs; flights, airport transfers and pick-ups stay cards.
 function isLeg(c){if(!c||c.category!=='travel'||c.place)return false;if(typeof c.leg==='boolean')return c.leg;return !/airport|flight|\bEVA\b|\bBR ?\d|transfer|driver|wake|check|pit stop/i.test(c.title)&&/(^|\s)(drive|depart|regroup)\b|→|\bto\b/i.test(c.title)}
