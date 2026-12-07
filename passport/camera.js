@@ -1,6 +1,7 @@
 /* =========================================================== FUN CAMERA (Dec 2026)
-   A real camera for Arielle with stickers. She can put stickers on the LIVE picture first (so she lines up
-   "Daddy" next to the real sheep before she presses the button), or add them after the photo is taken.
+   A real camera for Arielle. During the day she just takes photos (each one is kept at once as a 'shot', no
+   editing in the way). At the end of the day, 🖼️ My photos (#/photos/N) lets her choose which ones to decorate
+   for her book (frames + stickers, opened here as #/camera/N/shot-…) or to turn into a passport stamp.
    Stickers: our family chibis (kept on this iPad only), Bao, the Zombie Guard zombies and helpers, and fun pictures.
    One finger drags a sticker, two fingers make it bigger and turn it; big buttons do the same for small hands.
    "Keep it!" bakes the photo and stickers into one picture, saved as a 'snap' for that day, so it goes into the PDF book. */
@@ -18,8 +19,11 @@ const Cam = {
 
 routes.camera = async (n, id) => {
   n = dayOf(n) ? n : Cam.day();
-  const edit = id ? await DB.get(id) : null;   // #/camera/N/snap-…: change a photo she already kept (its plain photo, frame and stickers are saved with it)
-  if (id && (!edit || edit.type !== 'snap')) return go(`#/day/${n}`);
+  let edit = id ? await DB.get(id) : null;   // #/camera/N/shot-… decorates a photo; #/camera/N/snap-… changes a decorated one (its plain photo, frame and stickers are saved with it)
+  if (id && (!edit || (edit.type !== 'snap' && edit.type !== 'shot'))) return go(`#/day/${n}`);
+  let from = null;   // the plain photo being decorated
+  if (edit && edit.type === 'shot') { from = edit; const done = from.snapId && await DB.get(from.snapId); edit = done || { type: 'new', blob: from.blob }; }
+  const shoot = !edit, back = from || (edit && edit.from) ? `#/photos/${n}` : `#/day/${n}`;
   const d = dayOf(n);
   const fam = await Family.list();
   const mine = await Stickers.mine(), col = await Stickers.collection(), neu = await Stickers.fresh(col);
@@ -27,8 +31,8 @@ routes.camera = async (n, id) => {
   await Frames.ready();
   const name = (await DB.kget('name')) || KID;
   const CAPS = ['', `Day ${n} · ${d.title}`, ...d.places, 'Taiwan 2026 台灣', `${name}'s Taiwan trip`, 'Best day ever! ⭐'];   // what a frame can say
-  let frame = edit ? { ...(edit.raw && edit.frame || { id: 'none', c: 0, cap: 1 }) } : (await DB.kget('cam-frame')) || { id: 'none', c: 0, cap: 1 };
-  const keepFrame = () => edit || DB.kset('cam-frame', frame);   // changing an old photo doesn't change the camera's own choices
+  let frame = shoot ? { id: 'none', c: 0, cap: 1 } : edit.raw ? { ...edit.frame } : (await DB.kget('cam-frame')) || { id: 'none', c: 0, cap: 1 };
+  const keepFrame = () => DB.kset('cam-frame', frame);   // the next photo she decorates starts with the frame she last chose
   if (frame.cap >= CAPS.length) frame.cap = 1;
   const TABS = [
     ['frame', Frames.thumb('polaroid', 1), 'Frames'],
@@ -40,12 +44,13 @@ routes.camera = async (n, id) => {
     ['fun', ICON('star'), 'Fun'],
   ];
   let tab = (await DB.kget('cam-tab')) || (fam.length ? 'fam' : 'bao');
-  let stk = (edit ? (edit.raw && edit.stk || []).map(x => ({ ...x })) : (await DB.kget('cam-stickers')) || []).filter(s => (s.k !== 'fam' || fam.some(m => m.k === s.v)) && (s.k !== 'mine' || mine.some(i => i.id === s.v)));   // stickers stay put between photos, so she can take a few in a row
+  let stk = (edit && edit.raw ? (edit.stk || []).map(x => ({ ...x })) : []).filter(s => (s.k !== 'fam' || fam.some(m => m.k === s.v)) && (s.k !== 'mine' || mine.some(i => i.id === s.v)));   // stickers stay put between photos, so she can take a few in a row
   let sel = -1, mode = 'live', facing = (await DB.kget('cam-facing')) || 'environment', stream = null, shot = null, busy = false;
-  const lastSnap = (await DB.byDay(n)).filter(i => i.type === 'snap').pop();
+  const dayShots = (await DB.byDay(n)).filter(i => i.type === 'shot');
+  let shots = dayShots.length;
 
   app.innerHTML = `<div class="screen cam" style="--c:${d.c}">
-    <div class="cam-top"><button class="back" data-go="#/day/${n}" aria-label="Back">⬅️</button><b>${edit ? '✏️ Change my photo' : '📸 Fun Camera'}</b><span class="cam-day">Day ${n} · ${esc(d.title)}</span></div>
+    <div class="cam-top"><button class="back" data-go="${back}" aria-label="Back">⬅️</button><b>${shoot ? '📸 Camera' : '✨ Decorate my photo'}</b><span class="cam-day">Day ${n} · ${esc(d.title)}</span></div>
     <div class="cam-main">
       <div class="cam-left"><div class="cam-box" id="cbox"><div class="cam-stage" id="stage">
         <video id="vid" playsinline muted autoplay></video><canvas id="shot" hidden></canvas><canvas id="fcv" class="cam-frame"></canvas>
@@ -55,8 +60,9 @@ routes.camera = async (n, id) => {
       </div></div>
       <div class="cam-tools" id="ctools"></div></div>
       <div class="cam-side">
-        <div class="cam-tabs">${TABS.map(([k, pic, t]) => `<button class="cam-tab" data-tab="${k}"><img src="${pic}" alt=""><span>${t}</span></button>`).join('')}</div>
-        <div class="cam-row" id="crow"></div>
+        ${shoot ? '<p class="cam-tip big">Take as many photos as you like! 📸<br>Tonight, decorate them in 🖼️ My photos.</p>' : ''}
+        <div class="cam-tabs"${shoot ? ' hidden' : ''}>${TABS.map(([k, pic, t]) => `<button class="cam-tab" data-tab="${k}"><img src="${pic}" alt=""><span>${t}</span></button>`).join('')}</div>
+        <div class="cam-row" id="crow"${shoot ? ' hidden' : ''}></div>
         <div class="cam-ctrl" id="ctrl"></div>
       </div>
     </div></div>`;
@@ -113,6 +119,7 @@ routes.camera = async (n, id) => {
     paintTools();
   };
   const paintTools = () => {
+    if (shoot) return $('#ctools').innerHTML = '';
     $('#ctools').innerHTML = sel >= 0 ? `
       <button class="tool" data-t="small">➖<small>Smaller</small></button><button class="tool" data-t="big">➕<small>Bigger</small></button>
       <button class="tool" data-t="left">↺<small>Turn</small></button><button class="tool" data-t="right">↻<small>Turn</small></button>
@@ -120,7 +127,7 @@ routes.camera = async (n, id) => {
       : `<p class="cam-tip">${stk.length ? 'Drag a sticker to move it. Two fingers make it bigger!' : 'Tap a sticker to put it in your photo!'}</p>`;
     $$('[data-t]').forEach(b => b.onclick = () => tweak(b.dataset.t));
   };
-  const keep = () => edit || DB.kset('cam-stickers', stk);
+  const keep = () => {};   // stickers belong to the photo being decorated
   const tweak = t => {
     const s = stk[sel]; if (!s) return;
     if (t === 'small') s.s = Math.max(.06, s.s * .85);
@@ -167,19 +174,30 @@ routes.camera = async (n, id) => {
 
   /* ---------- the big buttons */
   const paintCtrl = () => {
-    const thumb = `<button class="cam-thumb" id="cthumb" aria-label="My photos"${lastShot ? ` style="background-image:url(${lastShot})"` : ' hidden'}></button>`;
-    $('#ctrl').innerHTML = mode === 'live'
-      ? `${thumb}<button class="cam-side-btn" id="cpick" aria-label="Choose a photo">🖼️<small>Photos</small></button>
+    const thumb = `<button class="cam-thumb" id="cthumb" aria-label="My photos"${lastShot ? ` style="background-image:url(${lastShot})"` : ' hidden'}>${shots ? `<b>${shots}</b>` : ''}</button>`;
+    $('#ctrl').innerHTML = shoot
+      ? `${thumb}<button class="cam-side-btn" id="cpick" aria-label="Add photos from the iPad">🖼️<small>Add</small></button>
          <button class="cam-shutter" id="csnap" aria-label="Take the photo"><i></i></button>
          <button class="cam-side-btn" id="cflip" aria-label="Turn the camera around"${stream ? '' : ' hidden'}>🔄<small>Turn</small></button>`
-      : edit ? `<button class="btn ghost" data-go="#/day/${n}">↩️ No change</button><button class="btn teal" id="ckeep">✅ Keep it!</button>`
-      : `<button class="btn ghost" id="cagain">📸 Again</button><button class="btn teal" id="ckeep">✅ Keep it!</button>`;
+      : `<button class="btn ghost" data-go="${back}">↩️ No change</button><button class="btn teal" id="ckeep">✅ Keep it!</button>`;
     const on = (id, fn) => { const b = $('#' + id); if (b) b.onclick = fn; };
-    on('csnap', snap); on('cflip', flip); on('cagain', start); on('ckeep', save);
+    on('csnap', snap); on('cflip', flip); on('ckeep', save);
     on('cpick', () => pickFile('#pick-input'));
-    on('cthumb', () => go(`#/day/${n}`));
+    on('cthumb', () => go(`#/photos/${n}`));
   };
-  let lastShot = lastSnap ? blobURL(lastSnap) : null;
+  let lastShot = dayShots.length ? blobURL(dayShots[dayShots.length - 1]) : null;
+  const keepShot = async (src, w, h, mirror) => {   // keep the photo straight away; decorating comes later
+    const k = Math.min(1, 2400 / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    const g = c.getContext('2d'); if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
+    g.drawImage(src, 0, 0, c.width, c.height);
+    const blob = await canvasToBlob(c, 'image/jpeg', .88);
+    const it = await saveItem({ id: 'shot-' + uid(), day: n, type: 'shot', blob, w: c.width, h: c.height, name: `photo-${Date.now()}.jpg` });
+    lastShot = blobURL(it); shots++;
+    if (!document.body.contains(stage)) return;
+    paintCtrl(); const t = $('#cthumb'); if (t) { t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); }
+    if (shots === 1 || Hint.fresh('cam-later', 1)) Voice.say(pick(['Snap! Take as many as you like.', 'Got it! Tonight we can decorate your photos.']));
+  };
 
   const flip = async () => { facing = facing === 'user' ? 'environment' : 'user'; DB.kset('cam-facing', facing); Sound.play('bloop'); await start(); };
   const freeze = (src, w, h, mirror) => {   // put a still picture under the stickers
@@ -195,14 +213,15 @@ routes.camera = async (n, id) => {
     if (!stream || !vid.videoWidth) return pickFile('#cam-input');   // no live camera: the big button opens the iPad's own camera
     const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
     Sound.play('drop');
-    freeze(vid, vid.videoWidth, vid.videoHeight, facing === 'user');
-    if (Hint.fresh('cam-keep', 2)) Hint.show([{ at: '#ckeep', label: 'Happy? Keep it!' }], { key: 'cam-keep', wait: 900, loops: 2 });
+    keepShot(vid, vid.videoWidth, vid.videoHeight, facing === 'user');
   }
   const pickFile = sel => {
     const inp = $(sel); inp.value = '';
-    inp.onchange = async () => {
-      const file = inp.files && inp.files[0]; if (!file) return;
-      const img = await blobToImage(file); freeze(img, img.naturalWidth || img.width, img.naturalHeight || img.height, false);
+    inp.multiple = sel === '#pick-input';
+    inp.onchange = async () => {   // photos from the iPad join today's photos too
+      const files = [...(inp.files || [])]; inp.multiple = false;
+      for (const file of files) { try { const img = await blobToImage(file); await keepShot(img, img.naturalWidth || img.width, img.naturalHeight || img.height, false); } catch (_) {} }
+      if (files.length) { Sound.play('drop'); toast(`📸 ${files.length > 1 ? files.length + ' photos' : 'Photo'} added to My photos`, 2000); }
     };
     inp.click();
   };
@@ -222,16 +241,16 @@ routes.camera = async (n, id) => {
     }
     const blob = await canvasToBlob(out, 'image/jpeg', .88), raw = await canvasToBlob(shot, 'image/jpeg', .9);
     const looks = { frame: { ...frame }, stk: stk.map(x => ({ ...x })) };   // kept with the photo so she can change it later
-    if (edit) {
+    if (edit.type === 'snap') {
       Object.assign(edit, { blob, raw, w: W, h: H }, looks); await saveItem(edit);
       confetti(['✏️', '⭐', d.emoji, '💖']); toast('Changed! ✏️', 2200); Voice.say('Ooh, even better!');
-      return setTimeout(() => go(`#/day/${n}`), 900);
+    } else {
+      const item = await saveItem({ id: 'snap-' + uid(), day: n, type: 'snap', blob, raw, w: W, h: H, from: from.id, name: `fun-photo-${Date.now()}.jpg`, ...looks });
+      from.snapId = item.id; await DB.put(from);
+      confetti(['📸', '⭐', d.emoji, '💖']); toast('Saved in your Memory Book! 📖', 2600);
+      Voice.say(pick(['What a great photo!', 'Ooh, I love it!', 'That one goes in your book!']));
     }
-    const item = await saveItem({ id: 'snap-' + uid(), day: n, type: 'snap', blob, raw, w: W, h: H, name: `fun-photo-${Date.now()}.jpg`, ...looks });
-    lastShot = blobURL(item);
-    confetti(['📸', '⭐', d.emoji, '💖']); toast('Saved in your Memory Book! 📖', 2600);
-    Voice.say(pick(['What a great photo!', 'Ooh, I love it!', 'That one goes in your book!']));
-    busy = false; sel = -1; await start();
+    setTimeout(() => go(back), 900);
   }
 
   /* ---------- touch: one finger drags, two fingers grow and turn the chosen sticker */
@@ -275,10 +294,49 @@ routes.camera = async (n, id) => {
   paintRow(); paintStk();
   if (edit) {   // start from the plain photo with its frame and stickers, ready to move or change
     const img = await blobToImage(edit.raw || edit.blob); freeze(img, img.naturalWidth || img.width, img.naturalHeight || img.height, false);
-    if (!edit.raw) toast('These stickers are stuck on. You can add more!', 2800);
+    if (edit.type === 'snap' && !edit.raw) toast('These stickers are stuck on. You can add more!', 2800);
+    if (Hint.fresh('cam-dec', 2)) Hint.show([{ at: '.cam-tab', label: 'Pick a frame and stickers' }, { at: '#ckeep', label: 'Then keep it!' }], { key: 'cam-dec', wait: 900 });
     return;
   }
   await start();
   if (neu.size) { confetti(['🌟', '🎉', '✨']); toast(`🎉 ${neu.size} new sticker${neu.size > 1 ? 's' : ''}! Look for NEW`, 2800); }
-  if (!stk.length && Hint.fresh('cam-add', 2)) Hint.show([{ at: '.cam-pick', label: 'Tap a sticker' }], { key: 'cam-add', wait: 900 });
+  if (Hint.fresh('cam-shoot', 2)) Hint.show([{ at: '#csnap', label: 'Take lots of photos!' }], { key: 'cam-shoot', wait: 900 });
+};
+
+/* =========================================================== MY PHOTOS: choose what to do with the day's photos
+   Tap a photo: ✨ decorate it for the Memory Book (frames + stickers) or 📮 make it a passport stamp. */
+routes.photos = async n => {
+  n = dayOf(n) ? n : Cam.day();
+  const d = dayOf(n), items = await DB.byDay(n), shots = items.filter(i => i.type === 'shot').reverse();
+  const snaps = new Set(items.filter(i => i.type === 'snap').map(i => i.id)), stamps = new Set(items.filter(i => i.type === 'stamp').map(i => i.id));
+  app.innerHTML = `<div class="screen photos" style="--c:${d.c}">
+    ${bar('My photos', `Day ${n} · ${d.title}`, `#/day/${n}`)}
+    <div class="ph-days">${DAYS.map(x => `<button class="${x.n === n ? 'on' : ''}" data-go="#/photos/${x.n}">Day ${x.n}</button>`).join('')}</div>
+    <p class="ph-tip">${shots.length ? 'Tap a photo to ✨ decorate it for your book or 📮 make a stamp!' : 'No photos for this day yet.'}</p>
+    <div class="ph-grid">
+      <button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button>
+      ${shots.map(i => `<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}</button>`).join('')}
+    </div></div>`;
+  $$('.ph-t[data-id]').forEach(b => b.onclick = () => {
+    const it = shots.find(i => i.id === b.dataset.id); Sound.play('pop'); Hint.stop();
+    const box = document.createElement('div'); box.className = 'ph-sheet';
+    box.innerHTML = `<div class="ph-card"><img src="${blobURL(it)}" alt="">
+      <div class="ph-acts">
+        <button class="btn teal" data-a="dec">✨ ${it.snapId && snaps.has(it.snapId) ? 'Change my decorated photo' : 'Decorate for my book'}</button>
+        <button class="btn gold" data-a="stamp">📮 Make a stamp</button>
+        <div class="row"><button class="btn ghost small" data-a="del">🗑️ Throw away</button><span class="spacer"></span><button class="btn ghost small" data-a="x">Close</button></div>
+      </div></div>`;
+    document.body.appendChild(box);
+    box.onclick = async e => {
+      const a = e.target.closest('[data-a]'); if (!a && e.target !== box) return;
+      const act = a ? a.dataset.a : 'x';
+      if (act === 'del' && !confirm('Throw away this photo? (Stamps and decorated photos you made from it stay.)')) return;
+      box.remove();
+      if (act === 'dec') go(`#/camera/${n}/${it.id}`);
+      if (act === 'stamp') go(`#/stamp/${n}/${it.id}`);
+      if (act === 'del') { await DB.del(it.id); render(); }
+    };
+  });
+  cleanup = () => { const s = $('.ph-sheet'); if (s) s.remove(); };
+  if (shots.length && Hint.fresh('photos-pick', 2)) Hint.show([{ at: '.ph-t[data-id]', label: 'Tap a photo' }], { key: 'photos-pick', wait: 700 });
 };

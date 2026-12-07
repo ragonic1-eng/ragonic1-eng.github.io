@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v25';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v26';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -302,7 +302,7 @@ routes.day = async n => {
   const items = await DB.byDay(n);
   const drawings = items.filter(i => i.type === 'drawing');
   const stamps = items.filter(i => i.type === 'stamp');
-  const snaps = items.filter(i => i.type === 'snap');
+  const snaps = items.filter(i => i.type === 'snap'), shots = items.filter(i => i.type === 'shot');
   const journal = items.find(i => i.type === 'journal');
   const board = items.find(i => i.type === 'board');
   const bingo = items.find(i => i.type === 'bingo');
@@ -315,7 +315,8 @@ routes.day = async n => {
     ${await missionHTML(n)}
     <div class="acts">
       <button class="act" data-go="#/draw/${n}/new"><span class="i">🖍️</span><b>Draw</b><span>${esc(d.prompts[0])}</span>${drawings.length ? `<span class="count">${drawings.length}</span>` : ''}</button>
-      <button class="act" data-go="#/camera/${n}"><span class="i">🤳</span><b>Fun Camera</b><span>Take photos with family and Bao stickers</span>${snaps.length ? `<span class="count">${snaps.length}</span>` : ''}</button>
+      <button class="act" data-go="#/camera/${n}"><span class="i">📸</span><b>Camera</b><span>Take as many photos as you like</span></button>
+      <button class="act" data-go="#/photos/${n}"><span class="i">🖼️</span><b>My photos</b><span>Decorate them or make stamps</span>${shots.length ? `<span class="count">${shots.length}</span>` : ''}</button>
       <button class="act" data-go="#/stamp/${n}"><span class="i">📷</span><b>Stamp Maker</b><span>Take a photo and turn it into a stamp or sticker</span>${stamps.length ? `<span class="count">${stamps.length}</span>` : ''}</button>
       <button class="act" data-go="#/board/${n}"><span class="i">🗂️</span><b>Sticker Page</b><span>Stick your stamps on today's page</span>${board ? '<span class="count">✓</span>' : ''}</button>
       <button class="act" data-go="#/bingo/${n}"><span class="i">🎯</span><b>Car Bingo</b><span>Spot things out of the window!</span>${found ? `<span class="count">${found}/9</span>` : ''}</button>
@@ -614,11 +615,12 @@ routes.draw = async (n, id) => {
 
 /* =========================================================== STAMP MAKER */
 const SHAPES = [['stamp', '📮'], ['circle', '⚪'], ['heart', '❤️'], ['star', '⭐'], ['cloud', '☁️']];
-routes.stamp = async n => {
+routes.stamp = async (n, id) => {
   const d = dayOf(n); if (!d) return go('#/');
+  let src = null;   // a photo chosen in My photos
   const st = { img:null, file:null, shape:'stamp', label:d.places[0], zoom:1, ox:0, oy:0 };
   app.innerHTML = `<div class="screen" style="--c:${d.c}">
-    ${bar('Stamp Maker', `Day ${n} · ${d.title}`, `#/day/${n}`)}
+    ${bar('Stamp Maker', `Day ${n} · ${d.title}`, id ? `#/photos/${n}` : `#/day/${n}`)}
     <div id="stage-area"></div>
   </div>`;
   const area = $('#stage-area');
@@ -669,14 +671,16 @@ routes.stamp = async n => {
       const photo = { id:'photo-' + uid(), day:n, type:'photo', blob:await shrinkPhoto(st.img, st.file), name:`photo-${Date.now()}.jpg`, label:st.label };
       stamp.photoId = photo.id;
       await saveItem(photo); await saveItem(stamp);
+      if (src) { src.stampId = stamp.id; await DB.put(src); }
       // drop the new stamp onto today's sticker page automatically
       const placed = (await DB.kget('board-' + n)) || [];
       placed.push({ ref:stamp.id, x:.3 + Math.random() * .4, y:.3 + Math.random() * .45, s:.34, r:(Math.random() * 16 - 8) });
       await DB.kset('board-' + n, placed);
       confetti(['📮', '⭐', d.emoji, '📸']); toast('New stamp! It\'s on your sticker page too 🗂️');
-      setTimeout(() => go(`#/day/${n}`), 1000);
+      setTimeout(() => go(src ? `#/photos/${n}` : `#/day/${n}`), 1000);
     };
   };
+  if (id) { src = await DB.get(id); if (src && src.blob) { st.file = src.blob; st.img = await blobToImage(src.blob); return showEditor(); } src = null; }
   showStart();
 };
 async function shrinkPhoto(img, file) {
@@ -1360,7 +1364,8 @@ const SCREEN_LINES = {
   draw: n => `Ooh, a drawing! ${pick(dayOf(n || 1).prompts)}`,
   stamp: () => "Take a photo of something special, and we'll turn it into a stamp!",
   stickers: () => 'This is your sticker book! Tap a grey one and I will tell you how to win it.',
-  camera: () => 'Say cheese! Put our family and me in your photo, then press the big button!',
+  camera: () => 'Say cheese! Take as many photos as you like. Tonight we decorate them in My photos.',
+  photos: () => 'Which photo do you love? Tap it to decorate it for your book, or make it a stamp!',
   board: () => 'Drag your stamps and stickers around. Make it super pretty!',
   bingo: () => 'Look out of the window! Tap a picture when you spot it.',
   match: () => "Find the two cards that match. I'll cheer for you!",
