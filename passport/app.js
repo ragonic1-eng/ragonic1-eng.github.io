@@ -323,8 +323,8 @@ routes.day = async n => {
       <button class="act" data-go="#/match"><span class="i">🃏</span><b>Memory Game</b><span>Find the matching pairs</span></button>
       <button class="act" data-go="#/map/${n}"><span class="i">🗺️</span><b>Bao's Map</b><span>Where do we go on Day ${n}?</span></button>
     </div>
-    ${drawings.length ? `<div class="shelf"><h3>🖍️ My drawings</h3><div class="thumbs">${drawings.map(i => `<button class="thumb" style="background-image:url(${blobURL(i)})" data-go="#/draw/${n}/${i.id}"></button>`).join('')}</div></div>` : ''}
-    ${snaps.length ? `<div class="shelf"><h3>🤳 My fun photos</h3><div class="thumbs">${snaps.map(i => `<div class="thumb" style="background-image:url(${blobURL(i)})"><button class="x" data-del="${i.id}" aria-label="Delete">✕</button></div>`).join('')}</div></div>` : ''}
+    ${drawings.length ? `<div class="shelf"><h3>🖍️ My drawings <small>tap one to change it</small></h3><div class="thumbs">${drawings.map(i => `<button class="thumb" style="background-image:url(${blobURL(i)})" data-go="#/draw/${n}/${i.id}"><span class="ed">✏️</span></button>`).join('')}</div></div>` : ''}
+    ${snaps.length ? `<div class="shelf"><h3>🤳 My fun photos <small>tap one to change it</small></h3><div class="thumbs">${snaps.map(i => `<div class="thumb" style="background-image:url(${blobURL(i)})" data-go="#/camera/${n}/${i.id}"><span class="ed">✏️</span><button class="x" data-del="${i.id}" aria-label="Delete">✕</button></div>`).join('')}</div></div>` : ''}
     ${stamps.length ? `<div class="shelf"><h3>📷 My stamps</h3><div class="thumbs">${stamps.map(i => `<div class="thumb sq" style="background-image:url(${blobURL(i)})"><button class="x" data-del="${i.id}" aria-label="Delete">✕</button></div>`).join('')}</div></div>` : ''}
   </div>`;
   $('.bao-says').onclick = () => Buddy.show();

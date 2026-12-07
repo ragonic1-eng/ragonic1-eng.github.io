@@ -16,8 +16,10 @@ const Cam = {
   day() { const t = taipeiToday(); if (t) return t; return taipeiDate() < DAYS[0].date ? 1 : DAYS.length; },
 };
 
-routes.camera = async n => {
+routes.camera = async (n, id) => {
   n = dayOf(n) ? n : Cam.day();
+  const edit = id ? await DB.get(id) : null;   // #/camera/N/snap-…: change a photo she already kept (its plain photo, frame and stickers are saved with it)
+  if (id && (!edit || edit.type !== 'snap')) return go(`#/day/${n}`);
   const d = dayOf(n);
   const fam = await Family.list();
   const mine = await Stickers.mine(), col = await Stickers.collection(), neu = await Stickers.fresh(col);
@@ -25,7 +27,8 @@ routes.camera = async n => {
   await Frames.ready();
   const name = (await DB.kget('name')) || KID;
   const CAPS = ['', `Day ${n} · ${d.title}`, ...d.places, 'Taiwan 2026 台灣', `${name}'s Taiwan trip`, 'Best day ever! ⭐'];   // what a frame can say
-  let frame = (await DB.kget('cam-frame')) || { id: 'none', c: 0, cap: 1 };
+  let frame = edit ? { ...(edit.raw && edit.frame || { id: 'none', c: 0, cap: 1 }) } : (await DB.kget('cam-frame')) || { id: 'none', c: 0, cap: 1 };
+  const keepFrame = () => edit || DB.kset('cam-frame', frame);   // changing an old photo doesn't change the camera's own choices
   if (frame.cap >= CAPS.length) frame.cap = 1;
   const TABS = [
     ['frame', Frames.thumb('polaroid', 1), 'Frames'],
@@ -37,12 +40,12 @@ routes.camera = async n => {
     ['fun', ICON('star'), 'Fun'],
   ];
   let tab = (await DB.kget('cam-tab')) || (fam.length ? 'fam' : 'bao');
-  let stk = ((await DB.kget('cam-stickers')) || []).filter(s => (s.k !== 'fam' || fam.some(m => m.k === s.v)) && (s.k !== 'mine' || mine.some(i => i.id === s.v)));   // stickers stay put between photos, so she can take a few in a row
+  let stk = (edit ? (edit.raw && edit.stk || []).map(x => ({ ...x })) : (await DB.kget('cam-stickers')) || []).filter(s => (s.k !== 'fam' || fam.some(m => m.k === s.v)) && (s.k !== 'mine' || mine.some(i => i.id === s.v)));   // stickers stay put between photos, so she can take a few in a row
   let sel = -1, mode = 'live', facing = (await DB.kget('cam-facing')) || 'environment', stream = null, shot = null, busy = false;
   const lastSnap = (await DB.byDay(n)).filter(i => i.type === 'snap').pop();
 
   app.innerHTML = `<div class="screen cam" style="--c:${d.c}">
-    <div class="cam-top"><button class="back" data-go="#/day/${n}" aria-label="Back">⬅️</button><b>📸 Fun Camera</b><span class="cam-day">Day ${n} · ${esc(d.title)}</span></div>
+    <div class="cam-top"><button class="back" data-go="#/day/${n}" aria-label="Back">⬅️</button><b>${edit ? '✏️ Change my photo' : '📸 Fun Camera'}</b><span class="cam-day">Day ${n} · ${esc(d.title)}</span></div>
     <div class="cam-main">
       <div class="cam-left"><div class="cam-box" id="cbox"><div class="cam-stage" id="stage">
         <video id="vid" playsinline muted autoplay></video><canvas id="shot" hidden></canvas><canvas id="fcv" class="cam-frame"></canvas>
@@ -95,7 +98,7 @@ routes.camera = async n => {
   const setFrame = (id, again) => {
     if (again && id !== 'none') { frame.c = (frame.c || 0) + 1; Sound.play('sparkle'); }   // tap the chosen frame again: new colours
     else { frame.id = id; frame.c = 0; Sound.play('pop'); if (id !== 'none') Voice.say(Frames.byId(id).name + '!'); }
-    DB.kset('cam-frame', frame); paintFrame(); paintRow();
+    keepFrame(); paintFrame(); paintRow();
     if (id !== 'none' && !again && Hint.fresh('cam-frame-col', 2)) Hint.show([{ at: '.cam-pick.fsel', label: 'Tap again for new colours!' }], { key: 'cam-fcol', wait: 700, loops: 2 });
   };
 
@@ -117,7 +120,7 @@ routes.camera = async n => {
       : `<p class="cam-tip">${stk.length ? 'Drag a sticker to move it. Two fingers make it bigger!' : 'Tap a sticker to put it in your photo!'}</p>`;
     $$('[data-t]').forEach(b => b.onclick = () => tweak(b.dataset.t));
   };
-  const keep = () => DB.kset('cam-stickers', stk);
+  const keep = () => edit || DB.kset('cam-stickers', stk);
   const tweak = t => {
     const s = stk[sel]; if (!s) return;
     if (t === 'small') s.s = Math.max(.06, s.s * .85);
@@ -155,7 +158,7 @@ routes.camera = async n => {
     if (tab !== 'frame') row.scrollLeft = 0;
     $$('[data-frame]', row).forEach(b => b.onclick = () => setFrame(b.dataset.frame, b.classList.contains('fsel')));
     const fw = $('#fwords'); if (fw) fw.onclick = () => {   // what the frame says: tap to go to the next words, Bao reads them out
-      frame.cap = (frame.cap + 1) % CAPS.length; DB.kset('cam-frame', frame); paintFrame(); Sound.play('pop');
+      frame.cap = (frame.cap + 1) % CAPS.length; keepFrame(); paintFrame(); Sound.play('pop');
       const t = CAPS[frame.cap]; toast(t ? '🏷️ ' + t : '🏷️ No words', 1600); if (t) Voice.say(noEmoji(t));
     };
     $$('.cam-pick:not(.more):not([data-frame])', row).forEach(b => b.onclick = () => b.classList.contains('locked') ? Stickers.locked(b, b.dataset.how) : add(b.dataset.k, b.dataset.v));
@@ -169,6 +172,7 @@ routes.camera = async n => {
       ? `${thumb}<button class="cam-side-btn" id="cpick" aria-label="Choose a photo">🖼️<small>Photos</small></button>
          <button class="cam-shutter" id="csnap" aria-label="Take the photo"><i></i></button>
          <button class="cam-side-btn" id="cflip" aria-label="Turn the camera around"${stream ? '' : ' hidden'}>🔄<small>Turn</small></button>`
+      : edit ? `<button class="btn ghost" data-go="#/day/${n}">↩️ No change</button><button class="btn teal" id="ckeep">✅ Keep it!</button>`
       : `<button class="btn ghost" id="cagain">📸 Again</button><button class="btn teal" id="ckeep">✅ Keep it!</button>`;
     const on = (id, fn) => { const b = $('#' + id); if (b) b.onclick = fn; };
     on('csnap', snap); on('cflip', flip); on('cagain', start); on('ckeep', save);
@@ -216,8 +220,14 @@ routes.camera = async n => {
       else { try { const img = await loadImg(Cam.src(s, fam, mine)), h = w * img.height / img.width; g.drawImage(img, -w / 2, -h / 2, w, h); } catch (_) {} }
       g.restore();
     }
-    const blob = await canvasToBlob(out, 'image/jpeg', .88);
-    const item = await saveItem({ id: 'snap-' + uid(), day: n, type: 'snap', blob, w: W, h: H, name: `fun-photo-${Date.now()}.jpg` });
+    const blob = await canvasToBlob(out, 'image/jpeg', .88), raw = await canvasToBlob(shot, 'image/jpeg', .9);
+    const looks = { frame: { ...frame }, stk: stk.map(x => ({ ...x })) };   // kept with the photo so she can change it later
+    if (edit) {
+      Object.assign(edit, { blob, raw, w: W, h: H }, looks); await saveItem(edit);
+      confetti(['✏️', '⭐', d.emoji, '💖']); toast('Changed! ✏️', 2200); Voice.say('Ooh, even better!');
+      return setTimeout(() => go(`#/day/${n}`), 900);
+    }
+    const item = await saveItem({ id: 'snap-' + uid(), day: n, type: 'snap', blob, raw, w: W, h: H, name: `fun-photo-${Date.now()}.jpg`, ...looks });
     lastShot = blobURL(item);
     confetti(['📸', '⭐', d.emoji, '💖']); toast('Saved in your Memory Book! 📖', 2600);
     Voice.say(pick(['What a great photo!', 'Ooh, I love it!', 'That one goes in your book!']));
@@ -262,7 +272,13 @@ routes.camera = async n => {
   stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 
   cleanup = () => { stop(); ro.disconnect(); };
-  paintRow(); paintStk(); await start();
+  paintRow(); paintStk();
+  if (edit) {   // start from the plain photo with its frame and stickers, ready to move or change
+    const img = await blobToImage(edit.raw || edit.blob); freeze(img, img.naturalWidth || img.width, img.naturalHeight || img.height, false);
+    if (!edit.raw) toast('These stickers are stuck on. You can add more!', 2800);
+    return;
+  }
+  await start();
   if (neu.size) { confetti(['🌟', '🎉', '✨']); toast(`🎉 ${neu.size} new sticker${neu.size > 1 ? 's' : ''}! Look for NEW`, 2800); }
   if (!stk.length && Hint.fresh('cam-add', 2)) Hint.show([{ at: '.cam-pick', label: 'Tap a sticker' }], { key: 'cam-add', wait: 900 });
 };
