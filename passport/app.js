@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v21';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v22';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -261,7 +261,7 @@ routes[''] = async () => {
     </div>
     <div id="h-fam"></div>
     <h2 class="h-play">Play &amp; learn</h2>
-    <div class="h-tiles">${[['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
+    <div class="h-tiles">${[['#/camera', ICON('camera'), 'Fun Camera', '#f28c28'], ['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
       ['#/book', ICON('passport'), 'My Memory Book', '#e5533d'], ['#/rewards', ICON('present'), 'Treasure Chest', '#e0a21c']]
       .map(([to, pic, t, c]) => `<button class="h-tile" style="--c:${c}" data-go="${to}"><img src="${pic}" alt=""><b>${t}</b></button>`).join('')}</div>
     <div class="days">${DAYS.map((d, i) => {
@@ -302,6 +302,7 @@ routes.day = async n => {
   const items = await DB.byDay(n);
   const drawings = items.filter(i => i.type === 'drawing');
   const stamps = items.filter(i => i.type === 'stamp');
+  const snaps = items.filter(i => i.type === 'snap');
   const journal = items.find(i => i.type === 'journal');
   const board = items.find(i => i.type === 'board');
   const bingo = items.find(i => i.type === 'bingo');
@@ -314,6 +315,7 @@ routes.day = async n => {
     ${await missionHTML(n)}
     <div class="acts">
       <button class="act" data-go="#/draw/${n}/new"><span class="i">🖍️</span><b>Draw</b><span>${esc(d.prompts[0])}</span>${drawings.length ? `<span class="count">${drawings.length}</span>` : ''}</button>
+      <button class="act" data-go="#/camera/${n}"><span class="i">🤳</span><b>Fun Camera</b><span>Take photos with family and Bao stickers</span>${snaps.length ? `<span class="count">${snaps.length}</span>` : ''}</button>
       <button class="act" data-go="#/stamp/${n}"><span class="i">📷</span><b>Stamp Maker</b><span>Take a photo and turn it into a stamp or sticker</span>${stamps.length ? `<span class="count">${stamps.length}</span>` : ''}</button>
       <button class="act" data-go="#/board/${n}"><span class="i">🗂️</span><b>Sticker Page</b><span>Stick your stamps on today's page</span>${board ? '<span class="count">✓</span>' : ''}</button>
       <button class="act" data-go="#/bingo/${n}"><span class="i">🎯</span><b>Car Bingo</b><span>Spot things out of the window!</span>${found ? `<span class="count">${found}/9</span>` : ''}</button>
@@ -322,12 +324,13 @@ routes.day = async n => {
       <button class="act" data-go="#/map/${n}"><span class="i">🗺️</span><b>Bao's Map</b><span>Where do we go on Day ${n}?</span></button>
     </div>
     ${drawings.length ? `<div class="shelf"><h3>🖍️ My drawings</h3><div class="thumbs">${drawings.map(i => `<button class="thumb" style="background-image:url(${blobURL(i)})" data-go="#/draw/${n}/${i.id}"></button>`).join('')}</div></div>` : ''}
+    ${snaps.length ? `<div class="shelf"><h3>🤳 My fun photos</h3><div class="thumbs">${snaps.map(i => `<div class="thumb" style="background-image:url(${blobURL(i)})"><button class="x" data-del="${i.id}" aria-label="Delete">✕</button></div>`).join('')}</div></div>` : ''}
     ${stamps.length ? `<div class="shelf"><h3>📷 My stamps</h3><div class="thumbs">${stamps.map(i => `<div class="thumb sq" style="background-image:url(${blobURL(i)})"><button class="x" data-del="${i.id}" aria-label="Delete">✕</button></div>`).join('')}</div></div>` : ''}
   </div>`;
   $('.bao-says').onclick = () => Buddy.show();
   $$('[data-del]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
-    if (!confirm('Throw away this stamp?')) return;
+    if (!confirm(b.dataset.del.startsWith('snap-') ? 'Throw away this photo?' : 'Throw away this stamp?')) return;
     const it = await DB.get(b.dataset.del);
     await DB.del(b.dataset.del);
     if (it && it.photoId) await DB.del(it.photoId);
@@ -1040,6 +1043,11 @@ async function bookPages() {
     const b = its.find(i => i.type === 'board'); if (b) pages.push({ kind:'full', d, item:b, label:'Sticker page' });
     const stamps = its.filter(i => i.type === 'stamp');
     if (stamps.length && !b) for (let k = 0; k < stamps.length; k += 6) pages.push({ kind:'stamps', d, items:stamps.slice(k, k + 6), label:'Stamps' });
+    const snaps = its.filter(i => i.type === 'snap');
+    for (let k = 0; k < snaps.length;) {   // a tall photo gets a page of its own, wide photos share a page two by two
+      const two = snaps[k].w > snaps[k].h && snaps[k + 1] && snaps[k + 1].w > snaps[k + 1].h;
+      pages.push({ kind:'snaps', d, items:snaps.slice(k, k + (two ? 2 : 1)), label:'Fun photos' }); k += two ? 2 : 1;
+    }
     const photos = its.filter(i => i.type === 'photo');
     for (let k = 0; k < photos.length; k += 4) pages.push({ kind:'photos', d, items:photos.slice(k, k + 4), label:'Photos' });
     const bg = its.find(i => i.type === 'bingo'); if (bg) pages.push({ kind:'bingo', d, item:bg, label:'Car bingo' });
@@ -1112,6 +1120,16 @@ async function renderPage(p) {
       if (p.kind === 'photos') { ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.fillStyle = '#fff'; ctx.fillRect(-cw / 2, -ch / 2, cw, ch); ctx.shadowColor = 'transparent'; drawCover(ctx, img, -cw / 2 + 18, -ch / 2 + 18, cw - 36, ch - 90); ctx.fillStyle = '#5a5070'; ctx.font = `400 30px ${FONT_B}`; ctx.textAlign = 'center'; ctx.fillText(p.items[i].label || '', 0, ch / 2 - 28); }
       else drawContain(ctx, img, -cw / 2, -ch / 2, cw, ch);
       ctx.restore();
+    }
+  } else if (p.kind === 'snaps') {   // fun-camera photos: the whole picture (stickers can sit at the edges), in a tilted white frame
+    dayHeader(ctx, d, 'My fun photos');
+    const top = 330, boxH = (PAGE_H - top - 150 - 50 * (p.items.length - 1)) / p.items.length, boxW = PAGE_W - 160;
+    for (let i = 0; i < p.items.length; i++) {
+      const img = await blobToImage(p.items[i].blob), k = Math.min((boxW - 40) / img.width, (boxH - 40) / img.height), w = img.width * k, h = img.height * k;
+      ctx.save(); ctx.translate(PAGE_W / 2, top + boxH / 2 + i * (boxH + 50)); ctx.rotate(i ? .025 : -.025);
+      ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8; ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40);
+      ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
+      tape(ctx, PAGE_W / 2 - 90, top + i * (boxH + 50) + boxH / 2 - h / 2 - 46, 180, 48, i ? .12 : -.1, d.c);
     }
   } else if (p.kind === 'bingo') {
     dayHeader(ctx, d, 'Car Bingo');
@@ -1304,6 +1322,7 @@ const SCREEN_LINES = {
   day: n => dayOf(n).say,
   draw: n => `Ooh, a drawing! ${pick(dayOf(n || 1).prompts)}`,
   stamp: () => "Take a photo of something special, and we'll turn it into a stamp!",
+  camera: () => 'Say cheese! Put our family and me in your photo, then press the big button!',
   board: () => 'Drag your stamps and stickers around. Make it super pretty!',
   bingo: () => 'Look out of the window! Tap a picture when you spot it.',
   match: () => "Find the two cards that match. I'll cheer for you!",
@@ -1893,7 +1912,7 @@ routes.parent = async () => {
 // A box that scrolls on its own hides things. When one has more to show, it fades at the edge and a bouncing arrow appears;
 // tapping the arrow scrolls it along. (Dec 2026: the user found inner scrolling "a hidden function".)
 const ScrollCue = {
-  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card',
+  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card, .cam-row',
   arrows: new Map(),
   tick() {
     const seen = new Set();
