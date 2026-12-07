@@ -745,4 +745,5 @@ async function play(L, save) {
   cleanup = () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); ghost.remove(); over.remove(); Voice.stop(); };
   startPanel();
 }
+window.Guard = { WORLDS, HELPERS, NEW_HELPER, ROUNDS };   // read by the Sticker Book (stickers.js) to know which zombies and helpers are won
 })();

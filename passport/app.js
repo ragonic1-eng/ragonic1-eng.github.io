@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v22';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v23';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -261,7 +261,7 @@ routes[''] = async () => {
     </div>
     <div id="h-fam"></div>
     <h2 class="h-play">Play &amp; learn</h2>
-    <div class="h-tiles">${[['#/camera', ICON('camera'), 'Fun Camera', '#f28c28'], ['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
+    <div class="h-tiles">${[['#/camera', ICON('camera'), 'Fun Camera', '#f28c28'], ['#/stickers', ICON('star'), 'My Sticker Book', '#8e5aa8'], ['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
       ['#/book', ICON('passport'), 'My Memory Book', '#e5533d'], ['#/rewards', ICON('present'), 'Treasure Chest', '#e0a21c']]
       .map(([to, pic, t, c]) => `<button class="h-tile" style="--c:${c}" data-go="${to}"><img src="${pic}" alt=""><b>${t}</b></button>`).join('')}</div>
     <div class="days">${DAYS.map((d, i) => {
@@ -538,7 +538,7 @@ routes.draw = async (n, id) => {
       <button class="btn small gold" id="pages">🎨 Colour a picture</button></div>
     <div class="draw-main"><div class="canvas-box"><canvas id="pad"></canvas></div>
     <div class="side">${toolbarHTML({ fill:true, pens:await Rewards.pens() })}
-    <div class="tools"><span class="spacer"></span><button class="btn teal" id="save">💾 Save</button></div></div></div>
+    <div class="tools"><button class="btn gold" id="mkstk">✂️ Make sticker</button><span class="spacer"></span><button class="btn teal" id="save">💾 Save</button></div></div></div>
   </div>`;
   const pad = new Pad($('#pad'), 1600, 1200);
   if (item && item.strokes) { pad.strokes = item.strokes; pad.redraw(); }
@@ -571,6 +571,19 @@ routes.draw = async (n, id) => {
     if (!quiet) { confetti(['🖍️', '⭐', d.emoji, '🎨']); toast('Saved in your passport! ⭐'); setTimeout(() => go(`#/day/${n}`), 900); }
   };
   $('#save').onclick = () => { if (!pad.strokes.length) return toast('Draw something first! 🖍️'); save(false); };
+  $('#mkstk').onclick = async () => {   // cut the drawing out of the paper: it becomes a sticker for the Fun Camera and the sticker page
+    if (!pad.strokes.length) return toast('Draw something first! 🖍️');
+    const b = $('#mkstk'); if (b.disabled) return; b.disabled = true;
+    try {
+      await save(true);
+      const blob = await Stickers.fromCanvas(pad.flat());
+      if (!blob) return toast('Draw something bigger first! 🖍️');
+      await saveItem({ id:'sticker-' + uid(), day:n, type:'sticker', blob, from:item.id, name:`sticker-${Date.now()}.png` });
+      Sound.play('sparkle'); confetti(['✂️', '🌟', d.emoji, '✨']);
+      toast('New sticker! ✂️ Find it in 📸 Fun Camera → Mine', 3000);
+      Voice.say('Snip snip! Your drawing is a sticker now. Put it in a photo!');
+    } finally { b.disabled = false; }
+  };
   // autosave when leaving
   cleanup = () => { if (dirty && pad.strokes.length) save(true); };
 };
@@ -736,7 +749,7 @@ function trimCanvas(c) {
 routes.board = async n => {
   const d = dayOf(n); if (!d) return go('#/');
   const items = await DB.byDay(n);
-  const stamps = items.filter(i => i.type === 'stamp');
+  const stamps = items.filter(i => i.type === 'stamp' || i.type === 'sticker');   // photo stamps and cut-out drawing stickers
   const byId = Object.fromEntries(stamps.map(s => [s.id, s]));
   let placed = ((await DB.kget('board-' + n)) || []).filter(p => p.emoji || p.icon || p.bao || byId[p.ref]);
   let sel = -1, dirty = false, moveHint = !placed.length;
@@ -748,7 +761,7 @@ routes.board = async n => {
       <div><div class="board" id="board"><div class="btitle">Day ${n} · ${esc(d.title)} ${d.emoji}</div></div>
         <div class="sel-tools" id="seltools"></div></div>
       <div class="tray">
-        <h4>📷 My stamps</h4>
+        <h4>📷 My stamps &amp; stickers</h4>
         <div class="grid">${stamps.map(s => `<button data-add="${s.id}" style="background-image:url(${blobURL(s)})"></button>`).join('') || '<p class="note" style="grid-column:1/-1">Make stamps with the camera first!</p>'}
         </div>
         <h4>🐻 Bao stickers</h4>
@@ -1322,6 +1335,7 @@ const SCREEN_LINES = {
   day: n => dayOf(n).say,
   draw: n => `Ooh, a drawing! ${pick(dayOf(n || 1).prompts)}`,
   stamp: () => "Take a photo of something special, and we'll turn it into a stamp!",
+  stickers: () => 'This is your sticker book! Tap a grey one and I will tell you how to win it.',
   camera: () => 'Say cheese! Put our family and me in your photo, then press the big button!',
   board: () => 'Drag your stamps and stickers around. Make it super pretty!',
   bingo: () => 'Look out of the window! Tap a picture when you spot it.',
