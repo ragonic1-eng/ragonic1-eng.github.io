@@ -5,10 +5,9 @@
    One finger drags a sticker, two fingers make it bigger and turn it; big buttons do the same for small hands.
    "Keep it!" bakes the photo and stickers into one picture, saved as a 'snap' for that day, so it goes into the PDF book. */
 const Cam = {
-  ZOMBIES: ['zombie', 'lanternhead', 'signhead', 'scooter', 'grumble', 'suitcase', 'luggage', 'farmer', 'thief', 'woolly', 'fog', 'pothead', 'kiln', 'goathorn', 'hotspring', 'parade'],
-  HELPERS: ['lantern', 'bubble-tea', 'taipei-101', 'ice-cream', 'hot-pot'],
-  src(s, fam) {   // the picture for one sticker
+  src(s, fam, mine = []) {   // the picture for one sticker
     if (s.k === 'fam') return (fam.find(m => m.k === s.v) || {}).url;
+    if (s.k === 'mine') { const it = mine.find(i => i.id === s.v); return it && blobURL(it); }
     if (s.k === 'bao') return BAO(s.v);
     if (s.k === 'zom') return `art/zombies/${s.v}.webp`;
     if (s.k === 'icon') return ICON(s.v);
@@ -21,8 +20,10 @@ routes.camera = async n => {
   n = dayOf(n) ? n : Cam.day();
   const d = dayOf(n);
   const fam = await Family.list();
-  const fun = [...new Set(d.bingo.map(b => b[1]).concat(['Star', 'Heart', 'Rainbow'], await Rewards.stickers()))].map(slug);
+  const mine = await Stickers.mine(), col = await Stickers.collection(), neu = await Stickers.fresh(col);
+  const won = list => list.filter(x => x.got).concat(list.filter(x => !x.got));   // the ones she has first, then the ones to win
   const TABS = [
+    ['mine', mine[0] ? blobURL(mine[0]) : ICON('flower'), 'Mine'],
     ['fam', fam[0] ? fam[0].url : ICON('home'), 'Family'],
     ['bao', BAO('wave'), 'Bao'],
     ['zom', 'art/zombies/zombie.webp', 'Zombies'],
@@ -30,7 +31,7 @@ routes.camera = async n => {
     ['fun', ICON('star'), 'Fun'],
   ];
   let tab = (await DB.kget('cam-tab')) || (fam.length ? 'fam' : 'bao');
-  let stk = ((await DB.kget('cam-stickers')) || []).filter(s => s.k !== 'fam' || fam.some(m => m.k === s.v));   // stickers stay put between photos, so she can take a few in a row
+  let stk = ((await DB.kget('cam-stickers')) || []).filter(s => (s.k !== 'fam' || fam.some(m => m.k === s.v)) && (s.k !== 'mine' || mine.some(i => i.id === s.v)));   // stickers stay put between photos, so she can take a few in a row
   let sel = -1, mode = 'live', facing = (await DB.kget('cam-facing')) || 'environment', stream = null, shot = null, busy = false;
   const lastSnap = (await DB.byDay(n)).filter(i => i.type === 'snap').pop();
 
@@ -82,7 +83,7 @@ routes.camera = async n => {
   const paintStk = () => {
     const W = stage.clientWidth;
     layer.innerHTML = stk.map((s, i) => {
-      const src = Cam.src(s, fam);
+      const src = Cam.src(s, fam, mine);
       const inner = s.k === 'emo' ? `<span class="e" style="font-size:${s.s * W * .82}px">${s.v}</span>` : src ? `<img src="${src}" alt="" draggable="false">` : '';
       return `<div class="cs${i === sel ? ' sel' : ''}" data-i="${i}" style="left:${s.x * 100}%;top:${s.y * 100}%;width:${s.s * 100}%;transform:translate(-50%,-50%) rotate(${s.r}deg) scaleX(${s.f ? -1 : 1})">${inner}</div>`;
     }).join('');
@@ -107,7 +108,7 @@ routes.camera = async n => {
     keep(); paintStk();
   };
   const add = (k, v) => {
-    const big = k === 'fam' || k === 'zom' || k === 'bao';   // people and zombies start big enough to stand in the photo
+    const big = k === 'fam' || k === 'zom' || k === 'bao' || k === 'mine';   // people and zombies start big enough to stand in the photo
     stk.push({ k, v, x: .3 + Math.random() * .4, y: big ? .62 : .3 + Math.random() * .3, s: big ? .32 : .18, r: big ? 0 : Math.round(Math.random() * 20 - 10), f: false });
     sel = stk.length - 1; Sound.play('pop'); keep(); paintStk();
     if (Hint.fresh('cam-move', 2)) Hint.show([{ at: '.cs.sel', drag: Hint.pt('#stage', .78, .7), label: 'Drag it where you like!' }], { key: 'cam-move', wait: 400 });
@@ -120,12 +121,16 @@ routes.camera = async n => {
     if (tab === 'fam') row.innerHTML = fam.length ? fam.map(m => `<button class="cam-pick" data-k="fam" data-v="${m.k}"><img src="${m.url}" alt=""><span>${esc(m.label)}</span></button>`).join('')
       : `<p class="cam-tip">Ask a grown-up to add our family pictures (⚙️ Grown-ups → Our family).</p>`;
     if (tab === 'bao') row.innerHTML = ['wave', 'cheer', 'think', 'sleepy'].map(p => `<button class="cam-pick" data-k="bao" data-v="${p}"><img src="${BAO(p)}" alt=""></button>`).join('');
-    if (tab === 'zom') row.innerHTML = Cam.ZOMBIES.map(z => `<button class="cam-pick" data-k="zom" data-v="${z}"><img src="art/zombies/${z}.webp" alt=""></button>`).join('');
-    if (tab === 'help') row.innerHTML = Cam.HELPERS.map(h => `<button class="cam-pick" data-k="icon" data-v="${h}"><img src="${ICON(h)}" alt=""></button>`).join('');
-    if (tab === 'fun') row.innerHTML = fun.map(t => `<button class="cam-pick" data-k="icon" data-v="${t}"><img src="${ICON(t)}" alt=""></button>`).join('')
-      + EXTRA_STICKERS.map(e => `<button class="cam-pick emo" data-k="emo" data-v="${e}">${e}</button>`).join('');
+    if (tab === 'mine') row.innerHTML = mine.map(i => `<button class="cam-pick" data-k="mine" data-v="${i.id}"><img src="${blobURL(i)}" alt=""></button>`).join('')
+      + `<button class="cam-pick more" data-go="#/draw/${n}/new"><span class="e">🖍️</span><span>Draw one!</span></button>`;
+    const pickHTML = x => `<button class="cam-pick ${x.got ? '' : 'locked'} ${neu.has(Stickers.id(x)) ? 'new' : ''}" data-k="${x.k}" data-v="${x.v}" data-how="${x.got ? '' : esc(x.how)}"><img src="${Stickers.src(x)}" alt="">${x.got ? '' : '<i>🔒</i>'}</button>`;
+    if (tab === 'zom') row.innerHTML = won(col.zom).map(pickHTML).join('');
+    if (tab === 'help') row.innerHTML = won(col.help).map(pickHTML).join('');
+    if (tab === 'fun') row.innerHTML = col.fun.filter(x => x.got).map(pickHTML).join('')
+      + EXTRA_STICKERS.map(e => `<button class="cam-pick emo" data-k="emo" data-v="${e}">${e}</button>`).join('') + col.fun.filter(x => !x.got).map(pickHTML).join('');
+    if (tab !== 'fam' && tab !== 'bao') row.innerHTML += `<button class="cam-pick more" data-go="#/stickers"><span class="e">📒</span><span>Sticker Book</span></button>`;
     row.scrollLeft = 0;
-    $$('.cam-pick', row).forEach(b => b.onclick = () => add(b.dataset.k, b.dataset.v));
+    $$('.cam-pick:not(.more)', row).forEach(b => b.onclick = () => b.classList.contains('locked') ? Stickers.locked(b, b.dataset.how) : add(b.dataset.k, b.dataset.v));
   };
   $$('.cam-tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; DB.kset('cam-tab', tab); Sound.play('pop'); paintRow(); });
 
@@ -179,7 +184,7 @@ routes.camera = async n => {
       const w = s.s * W;
       g.save(); g.translate(s.x * W, s.y * H); g.rotate(s.r * Math.PI / 180); if (s.f) g.scale(-1, 1);
       if (s.k === 'emo') { g.font = `${w * .82}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.v, 0, 0); }
-      else { try { const img = await loadImg(Cam.src(s, fam)), h = w * img.height / img.width; g.drawImage(img, -w / 2, -h / 2, w, h); } catch (_) {} }
+      else { try { const img = await loadImg(Cam.src(s, fam, mine)), h = w * img.height / img.width; g.drawImage(img, -w / 2, -h / 2, w, h); } catch (_) {} }
       g.restore();
     }
     const blob = await canvasToBlob(out, 'image/jpeg', .88);
@@ -229,5 +234,6 @@ routes.camera = async n => {
 
   cleanup = () => { stop(); ro.disconnect(); };
   paintRow(); paintStk(); await start();
+  if (neu.size) { confetti(['🌟', '🎉', '✨']); toast(`🎉 ${neu.size} new sticker${neu.size > 1 ? 's' : ''}! Look for NEW`, 2800); }
   if (!stk.length && Hint.fresh('cam-add', 2)) Hint.show([{ at: '.cam-pick', label: 'Tap a sticker' }], { key: 'cam-add', wait: 900 });
 };
