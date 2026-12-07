@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v24';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v25';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -541,8 +541,15 @@ routes.draw = async (n, id) => {
     <div class="tools"><button class="btn gold" id="mkstk">✂️ Make sticker</button><span class="spacer"></span><button class="btn teal" id="save">💾 Save</button></div></div></div>
   </div>`;
   const pad = new Pad($('#pad'), 1600, 1200);
-  if (item && item.strokes) { pad.strokes = item.strokes; pad.redraw(); }
-  if (item && item.page) await pad.setPage(item.page);
+  // a drawing whose app was closed before it finished saving: its lines were kept in 'draw-draft', so bring them back
+  const dr = await DB.kget('draw-draft');
+  const back = dr && dr.n === n && (item ? dr.id === item.id : id === 'new' && !(await DB.get(dr.id)));
+  if (back && !item) pi = dr.pi;
+  const myId = item ? item.id : back ? dr.id : 'draw-' + uid();
+  const src = back ? dr : item;
+  if (src && src.strokes) { pad.strokes = src.strokes; pad.redraw(); }
+  if (src && src.page) await pad.setPage(src.page);
+  if (back) { history.replaceState(null, '', `#/draw/${n}/${myId}`); toast('🖍️ Here is the drawing you were making!', 2600); }
   wireToolbar(app, pad);
   if (!item && Hint.fresh('draw')) Hint.show([{ at: '.swatch:not(.on)', label: 'Pick a colour' }, { at: Hint.pt('#pad', .3, .4), drag: Hint.pt('#pad', .7, .6), label: 'Draw with your finger' }], { key: 'draw' });
   $('#pages').onclick = () => {
@@ -560,14 +567,28 @@ routes.draw = async (n, id) => {
       if (b.dataset.page) { $$('[data-kind]', app).forEach(x => x.classList.toggle('on', x.dataset.kind === 'fill')); pad.tool.kind = 'fill'; toast('Tap a space to fill it with colour! 🪣'); }
     };
   };
-  let dirty = false; pad.onchange = () => dirty = true;
+  // keep the drawing as she goes (a few seconds after each line, and when the app is hidden or closed), so a half-done picture is never lost
+  // every line is kept at once in 'draw-draft' (quick: just the lines); the full picture is saved a moment later
+  let dirty = !!back, timer = 0, ver = 0;
+  const autosave = () => { clearTimeout(timer); timer = 0; if (dirty && pad.strokes.length) save(true); };
+  pad.onchange = () => {
+    dirty = true; ver++;
+    DB.kset('draw-draft', { n, id: myId, strokes: pad.strokes, page: pad.page, pi, ver });
+    clearTimeout(timer); timer = setTimeout(autosave, 2500);
+  };
+  if (back) timer = setTimeout(autosave, 500);
+  const onHide = () => { if (document.hidden) autosave(); };
+  document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', autosave);
   $('#pnext').onclick = () => { pi = (pi + 1) % d.prompts.length; $('#ptxt').textContent = d.prompts[pi]; };
   const save = async (quiet) => {
     if (!pad.strokes.length) return;
-    const blob = await canvasToBlob(pad.flat(), 'image/png');
-    item = item || { id:'draw-' + uid(), day:n, type:'drawing' };
+    const v = ver, blob = await canvasToBlob(pad.flat(), 'image/png');
+    item = item || { id:myId, day:n, type:'drawing' };
     Object.assign(item, { blob, strokes:pad.strokes, page:pad.page, prompt:pi, promptText:d.prompts[pi], name:`drawing-${item.id.slice(5)}.png` });
-    await saveItem(item); dirty = false;
+    await saveItem(item);
+    if (v === ver) { dirty = false; await DB.kdel('draw-draft'); }   // nothing new drawn while saving: the draft is no longer needed
+    if (location.hash === `#/draw/${n}/new`) history.replaceState(null, '', `#/draw/${n}/${item.id}`);   // reopening the app comes back to this drawing
+    if (quiet && !localStorage.getItem('draw-kept')) { localStorage.setItem('draw-kept', '1'); toast('💾 Your drawing keeps itself as you draw', 2600); }
     if (!quiet) { confetti(['🖍️', '⭐', d.emoji, '🎨']); toast('Saved in your passport! ⭐'); setTimeout(() => go(`#/day/${n}`), 900); }
   };
   $('#save').onclick = () => { if (!pad.strokes.length) return toast('Draw something first! 🖍️'); save(false); };
@@ -585,7 +606,10 @@ routes.draw = async (n, id) => {
     } finally { b.disabled = false; }
   };
   // autosave when leaving
-  cleanup = () => { if (dirty && pad.strokes.length) save(true); };
+  cleanup = () => {
+    document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', autosave);
+    autosave();
+  };
 };
 
 /* =========================================================== STAMP MAKER */
