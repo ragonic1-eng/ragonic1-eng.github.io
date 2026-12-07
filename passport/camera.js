@@ -22,7 +22,13 @@ routes.camera = async n => {
   const fam = await Family.list();
   const mine = await Stickers.mine(), col = await Stickers.collection(), neu = await Stickers.fresh(col);
   const won = list => list.filter(x => x.got).concat(list.filter(x => !x.got));   // the ones she has first, then the ones to win
+  await Frames.ready();
+  const name = (await DB.kget('name')) || KID;
+  const CAPS = ['', `Day ${n} · ${d.title}`, ...d.places, 'Taiwan 2026 台灣', `${name}'s Taiwan trip`, 'Best day ever! ⭐'];   // what a frame can say
+  let frame = (await DB.kget('cam-frame')) || { id: 'none', c: 0, cap: 1 };
+  if (frame.cap >= CAPS.length) frame.cap = 1;
   const TABS = [
+    ['frame', Frames.thumb('polaroid', 1), 'Frames'],
     ['mine', mine[0] ? blobURL(mine[0]) : ICON('flower'), 'Mine'],
     ['fam', fam[0] ? fam[0].url : ICON('home'), 'Family'],
     ['bao', BAO('wave'), 'Bao'],
@@ -39,7 +45,7 @@ routes.camera = async n => {
     <div class="cam-top"><button class="back" data-go="#/day/${n}" aria-label="Back">⬅️</button><b>📸 Fun Camera</b><span class="cam-day">Day ${n} · ${esc(d.title)}</span></div>
     <div class="cam-main">
       <div class="cam-left"><div class="cam-box" id="cbox"><div class="cam-stage" id="stage">
-        <video id="vid" playsinline muted autoplay></video><canvas id="shot" hidden></canvas>
+        <video id="vid" playsinline muted autoplay></video><canvas id="shot" hidden></canvas><canvas id="fcv" class="cam-frame"></canvas>
         <div class="cam-msg" id="msg" hidden></div>
         <div class="cam-layer" id="layer"></div>
         <div class="cam-flash" id="flash"></div>
@@ -58,7 +64,7 @@ routes.camera = async n => {
   const fit = () => {
     const [w, h] = size(), r = box.getBoundingClientRect(), k = Math.min(r.width / w, r.height / h);
     stage.style.width = Math.floor(w * k) + 'px'; stage.style.height = Math.floor(h * k) + 'px';
-    paintStk();
+    paintFrame(); paintStk();
   };
   const ro = new ResizeObserver(fit); ro.observe(box);
   vid.addEventListener('resize', fit); vid.addEventListener('loadedmetadata', fit);
@@ -77,6 +83,20 @@ routes.camera = async n => {
       msg.innerHTML = `<span>😴</span><b>The camera is asleep.</b><small>Press the big red button to take a photo, or 🖼️ to pick one.</small>`;
     }
     paintCtrl(); fit();
+  };
+
+  /* ---------- the photo frame (drawn at screen sharpness; drawn again at full size when the photo is saved) */
+  const paintFrame = () => {
+    const cv = $('#fcv'), dpr = Math.min(2, devicePixelRatio || 1), w = stage.clientWidth, h = stage.clientHeight; if (!w) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+    Frames.draw(g, cv.width, cv.height, frame, CAPS[frame.cap]);
+  };
+  const setFrame = (id, again) => {
+    if (again && id !== 'none') { frame.c = (frame.c || 0) + 1; Sound.play('sparkle'); }   // tap the chosen frame again: new colours
+    else { frame.id = id; frame.c = 0; Sound.play('pop'); if (id !== 'none') Voice.say(Frames.byId(id).name + '!'); }
+    DB.kset('cam-frame', frame); paintFrame(); paintRow();
+    if (id !== 'none' && !again && Hint.fresh('cam-frame-col', 2)) Hint.show([{ at: '.cam-pick.fsel', label: 'Tap again for new colours!' }], { key: 'cam-fcol', wait: 700, loops: 2 });
   };
 
   /* ---------- stickers on the picture */
@@ -121,6 +141,9 @@ routes.camera = async n => {
     if (tab === 'fam') row.innerHTML = fam.length ? fam.map(m => `<button class="cam-pick" data-k="fam" data-v="${m.k}"><img src="${m.url}" alt=""><span>${esc(m.label)}</span></button>`).join('')
       : `<p class="cam-tip">Ask a grown-up to add our family pictures (⚙️ Grown-ups → Our family).</p>`;
     if (tab === 'bao') row.innerHTML = ['wave', 'cheer', 'think', 'sleepy'].map(p => `<button class="cam-pick" data-k="bao" data-v="${p}"><img src="${BAO(p)}" alt=""></button>`).join('');
+    if (tab === 'frame') row.innerHTML = `<button class="cam-pick more words" id="fwords"><span class="e">🏷️</span><span>Words</span></button>`
+      + `<button class="cam-pick ${frame.id === 'none' ? 'fsel' : ''}" data-frame="none"><span class="e">🚫</span><span>No frame</span></button>`
+      + Frames.list.map(f => `<button class="cam-pick frm ${frame.id === f.id ? 'fsel' : ''}" data-frame="${f.id}"><img src="${Frames.thumb(f.id, frame.id === f.id ? frame.c % f.cols.length : 0)}" alt="">${frame.id === f.id && f.cols.length > 1 ? '<i class="pal">🎨</i>' : ''}</button>`).join('');
     if (tab === 'mine') row.innerHTML = mine.map(i => `<button class="cam-pick" data-k="mine" data-v="${i.id}"><img src="${blobURL(i)}" alt=""></button>`).join('')
       + `<button class="cam-pick more" data-go="#/draw/${n}/new"><span class="e">🖍️</span><span>Draw one!</span></button>`;
     const pickHTML = x => `<button class="cam-pick ${x.got ? '' : 'locked'} ${neu.has(Stickers.id(x)) ? 'new' : ''}" data-k="${x.k}" data-v="${x.v}" data-how="${x.got ? '' : esc(x.how)}"><img src="${Stickers.src(x)}" alt="">${x.got ? '' : '<i>🔒</i>'}</button>`;
@@ -129,8 +152,13 @@ routes.camera = async n => {
     if (tab === 'fun') row.innerHTML = col.fun.filter(x => x.got).map(pickHTML).join('')
       + EXTRA_STICKERS.map(e => `<button class="cam-pick emo" data-k="emo" data-v="${e}">${e}</button>`).join('') + col.fun.filter(x => !x.got).map(pickHTML).join('');
     if (tab !== 'fam' && tab !== 'bao') row.innerHTML += `<button class="cam-pick more" data-go="#/stickers"><span class="e">📒</span><span>Sticker Book</span></button>`;
-    row.scrollLeft = 0;
-    $$('.cam-pick:not(.more)', row).forEach(b => b.onclick = () => b.classList.contains('locked') ? Stickers.locked(b, b.dataset.how) : add(b.dataset.k, b.dataset.v));
+    if (tab !== 'frame') row.scrollLeft = 0;
+    $$('[data-frame]', row).forEach(b => b.onclick = () => setFrame(b.dataset.frame, b.classList.contains('fsel')));
+    const fw = $('#fwords'); if (fw) fw.onclick = () => {   // what the frame says: tap to go to the next words, Bao reads them out
+      frame.cap = (frame.cap + 1) % CAPS.length; DB.kset('cam-frame', frame); paintFrame(); Sound.play('pop');
+      const t = CAPS[frame.cap]; toast(t ? '🏷️ ' + t : '🏷️ No words', 1600); if (t) Voice.say(noEmoji(t));
+    };
+    $$('.cam-pick:not(.more):not([data-frame])', row).forEach(b => b.onclick = () => b.classList.contains('locked') ? Stickers.locked(b, b.dataset.how) : add(b.dataset.k, b.dataset.v));
   };
   $$('.cam-tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; DB.kset('cam-tab', tab); Sound.play('pop'); paintRow(); });
 
@@ -180,6 +208,7 @@ routes.camera = async n => {
     if (busy || !shot) return; busy = true; $('#ckeep').disabled = true;
     const W = shot.width, H = shot.height, out = document.createElement('canvas'); out.width = W; out.height = H;
     const g = out.getContext('2d'); g.drawImage(shot, 0, 0);
+    Frames.draw(g, W, H, frame, CAPS[frame.cap]);   // the frame goes under the stickers, so stickers can sit on the frame
     for (const s of stk) {
       const w = s.s * W;
       g.save(); g.translate(s.x * W, s.y * H); g.rotate(s.r * Math.PI / 180); if (s.f) g.scale(-1, 1);
