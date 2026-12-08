@@ -1089,3 +1089,13 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 .bao-btns #b-again{min-height:72px;font-size:28px}
 @media (max-width:820px){.bao-btns #b-play{grid-column:1/2;font-size:21px}}
 .bao-picks .btn{opacity:1}
+
+/* What Bao said about a photo, kept with it in My photos */
+.ph-bao{display:flex;align-items:flex-start;gap:12px;margin:14px 0 4px;text-align:left}
+.ph-bao .bao-fig{width:72px;height:72px;flex:none}
+.ph-bao p{flex:1;margin:0;background:#fff3d6;border-radius:22px;border-top-left-radius:6px;padding:12px 16px;font-family:var(--display);font-size:20px;line-height:1.35;max-height:34vh;overflow:auto}
+.ph-bao .btn{flex:none;min-height:56px;font-size:24px}
+.ph-t .b.bao{left:auto;right:6px}
+
+/* Full screen button sits with the music and sound buttons */
+.snd #fsbtn{display:grid;place-items:center;color:#8a4a3c;padding:0}
