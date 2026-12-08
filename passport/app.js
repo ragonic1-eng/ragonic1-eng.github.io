@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v35';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v36';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1542,6 +1542,13 @@ const Buddy = {
         const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         this.photo = c.toDataURL('image/jpeg', .72);
+        // A photo she takes for Bao is hers too: keep a good copy in today's "My photos", like the Fun Camera does.
+        const day = taipeiToday();
+        if (sel === '#cam-input' && dayOf(day)) {
+          const k2 = Math.min(1, 2048 / Math.max(img.width, img.height)), big = document.createElement('canvas');
+          big.width = Math.round(img.width * k2); big.height = Math.round(img.height * k2); big.getContext('2d').drawImage(img, 0, 0, big.width, big.height);
+          big.toBlob(blob => blob && saveItem({ id:'shot-' + uid(), day, type:'shot', blob, w:big.width, h:big.height, name:`bao-photo-${Date.now()}.jpg` }).then(() => toast('📸 Saved in My photos')).catch(() => {}), 'image/jpeg', .88);
+        }
       } catch (_) { const t = "Hmm, I couldn't open that photo. Can you try another one?"; this.bubble('bao', t); return this.speak(t); }
       const p = this.bubble('me photo', ''), pic = new Image(); pic.src = this.photo; pic.alt = 'My photo'; p.append(pic);
       pic.onload = () => { $('#bao-log').scrollTop = 1e6; };
