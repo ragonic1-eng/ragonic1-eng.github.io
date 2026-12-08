@@ -55,27 +55,31 @@ const Live = {
     const cards = d.cards.map(c => { const o = { c, start:s, end:s + c.duration }; s = o.end; return o; });
     const stops = cards.filter(o => !['travel', 'break'].includes(o.c.category) && !o.c.optional)
       .map(o => ({ ...o, id:o.c.id, name:this.name(o.c), emoji:this.emoji(o.c), pin:this.pin(o.c) }));
-    const at = stops.find(o => o.start <= now && now < o.end) || null, next = stops.find(o => o.start > now) || null;
-    const prev = at || [...stops].reverse().find(o => o.end <= now) || null;
+    let at = stops.find(o => o.start <= now && now < o.end) || null, next = stops.find(o => o.start > now) || null;
+    const gps = this.fresh();
+    // The plan says we should be at a stop, but the iPad's location says we're still far from it: we're running late, so we're on the way.
+    if (at && gps && at.pin && Where.km(gps.lat, gps.lng, at.pin.lat, at.pin.lng) > 1.5) { next = at; at = null; }
+    const prev = at || [...stops].reverse().find(o => o.end <= now && o !== next) || null;
     const phase = !stops.length ? 'off' : at ? 'at' : !prev ? 'before' : next ? 'going' : 'done';
     // Bao's spot: this iPad's location, else between the last and next stops that have a map pin, by the clock.
-    const gps = this.fresh(), pinA = [...stops].reverse().find(o => o.pin && o.start <= now), pinB = stops.find(o => o.pin && o.start > now);
+    const pinA = [...stops].reverse().find(o => o.pin && o.start <= now), pinB = stops.find(o => o.pin && o.start > now);
     let spot = null, how = 'plan';
     if (gps) { spot = { lat:gps.lat, lng:gps.lng }; how = 'gps'; }
     else if (at?.pin) spot = at.pin;
     else if (pinA && pinB) { const k = Math.min(1, Math.max(0, (now - pinA.end) / Math.max(1, pinB.start - pinA.end))); spot = { lat:pinA.pin.lat + (pinB.pin.lat - pinA.pin.lat) * k, lng:pinA.pin.lng + (pinB.pin.lng - pinA.pin.lng) * k }; }
     else spot = (pinA || pinB)?.pin || null;
     // The "are we there yet?" bar: by distance when the iPad knows where it is, else by the clock.
-    let progress = 0, km = null;
+    let progress = 0, km = null, left = next ? Math.max(0, next.start - now) : 0;
     if (phase === 'going') {
       const from = prev.end, to = next.start; progress = Math.min(1, Math.max(0, (now - from) / Math.max(1, to - from)));
       if (gps && next.pin) {
         km = Where.km(gps.lat, gps.lng, next.pin.lat, next.pin.lng);
         const base = pinA ? Where.km(pinA.pin.lat, pinA.pin.lng, next.pin.lat, next.pin.lng) : 0;
         if (base > .3) progress = Math.min(1, Math.max(0, 1 - km / base));
+        left = Math.max(1, Math.round(km * 2.1));   // with real location, minutes from the distance (winding roads, about 40 km/h), not the timetable
       }
     } else if (phase === 'at' || phase === 'done') progress = 1;
-    return { phase, d, stops, at, next, prev, spot, how, progress, km, now, left:next ? Math.max(0, next.start - now) : 0 };
+    return { phase, d, stops, at, next, prev, spot, how, progress, km, now, left };
   },
   // "About 40 minutes, that's 2 cartoons long" is easier for a 6-year-old than a clock.
   wait(m, km) {
@@ -89,7 +93,7 @@ const Live = {
     if (st.phase === 'off') { const s = sleepsTo(DAYS[0].date); return [s > 0 ? `${s} sleep${s === 1 ? '' : 's'} until Taiwan! ✈️` : 'No trip plan for today.', 'Bao is waiting for the adventure.']; }
     const nx = st.next;
     if (st.phase === 'before') return [`Good morning! First stop: ${nx.emoji} ${nx.name}`, `We start at ${this.clock(nx.start)}. ${this.wait(st.left)}`];
-    if (st.phase === 'at') return [`We're at ${st.at.emoji} ${st.at.name}!`, nx ? `Next: ${nx.emoji} ${nx.name} at ${this.clock(nx.start)}` : 'This is our last stop today.'];
+    if (st.phase === 'at') return [st.how === 'gps' ? `We're at ${st.at.emoji} ${st.at.name}!` : `Bao thinks we're at ${st.at.emoji} ${st.at.name}`, nx ? `Next: ${nx.emoji} ${nx.name} at ${this.clock(nx.start)}` : 'This is our last stop today.'];
     if (st.phase === 'going') return [`We're on our way to ${nx.emoji} ${nx.name}!`, this.wait(st.left, st.km)];
     return ['All done for today! Sleep tight 🌙', tomorrow ? `Tomorrow: ${TEASE[tomorrow.n]}` : 'Next stop: our own beds at home!'];
   },
