@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v36';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v38';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -256,7 +256,7 @@ routes[''] = async () => {
         <img class="pl" src="${ICON('plane')}" alt=""><div class="hill"></div><img class="car" src="${ICON('taxi')}" alt=""><img class="tr t1" src="${ICON('big-tree')}" alt=""><img class="tr t2" src="${ICON('pine-tree')}" alt=""></div>
       ${baoFig('wave', 'bao-cover', 'Bao the bear says hi')}
       <button class="gear hold" id="gear" aria-label="Grown-ups: hold">⚙️<span class="fill"></span></button>
-      ${Sound.buttons()}
+      ${Sound.buttons().replace('</div>', Full.button() + '</div>')}
       <div class="cloud" id="cloud-chip"></div>
     </div>
     ${dayOf(today) ? `<button class="h-today" style="--c:${dayOf(today).c}" data-go="#/day/${today}"><span class="h-today-pic">${dayPic(dayOf(today))}</span><span class="h-today-t"><small>Today · Day ${today}</small><b>${esc(dayOf(today).title)}</b></span><span class="h-today-go">▶</span></button>` : ''}
@@ -280,7 +280,7 @@ routes[''] = async () => {
     </div>
   </div>`;
   holdToOpen($('#gear'), () => go('#/parent'));
-  Sound.paintAll();
+  Sound.paintAll(); Full.paint();
   $('.bao-cover').onclick = () => Buddy.show();
   Sync.paintChip();
   Family.list().then(fam => {
@@ -290,6 +290,32 @@ routes[''] = async () => {
     $$('.fam', box).forEach(b => b.onclick = () => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); Sound.play('pop'); });
   });
 };
+/* =========================================================== FULL SCREEN
+   The browser bars go away, so she can't tap out into Safari by mistake. Browsers only allow full screen after a tap,
+   so "auto" means: the first tap anywhere turns it on. The ⛶ button on the home screen switches it off (and it then
+   stays off until it is switched on again). Not needed when the app is opened from the Home Screen icon. */
+const Full = {
+  el: document.documentElement,
+  can() { return !!(this.el.requestFullscreen || this.el.webkitRequestFullscreen) && document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches; },
+  is() { return !!(document.fullscreenElement || document.webkitFullscreenElement); },
+  run(fn, ctx) { try { const p = fn && fn.call(ctx); if (p && p.catch) p.catch(() => {}); } catch (_) {} },
+  on() { this.run(this.el.requestFullscreen || this.el.webkitRequestFullscreen, this.el); },
+  off() { this.run(document.exitFullscreen || document.webkitExitFullscreen, document); },
+  toggle() { if (this.is()) { localStorage.setItem('fs-off', '1'); this.off(); } else { localStorage.removeItem('fs-off'); this.on(); } },
+  ICON_IN: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  ICON_OUT: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+  button() { return this.can() ? `<button id="fsbtn" data-quiet aria-label="Full screen">${this.ICON_IN}</button>` : ''; },
+  paint() { const b = $('#fsbtn'); if (!b) return; const on = this.is(); b.innerHTML = on ? this.ICON_OUT : this.ICON_IN; b.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen'); b.classList.toggle('off', !on); },
+};
+// Taps that open the camera or photo picker, or hold the talk button, are left alone: going full screen in the same tap can stop them.
+document.addEventListener('click', e => {
+  if (e.target.closest('#fsbtn')) { Full.toggle(); return; }
+  if (!Full.can() || Full.is() || localStorage.getItem('fs-off')) return;
+  if (e.target.closest('#b-snap, #b-pic, #b-talk, #cam, #again, .bao-picks, input, label, select, textarea, [data-a="hear"]')) return;
+  Full.on();
+}, true);
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => Full.paint()));
+
 function holdToOpen(btn, fn) {
   let t, start;
   const fill = btn.querySelector('.fill');
@@ -1091,6 +1117,7 @@ async function bookPages() {
       const two = snaps[k].w > snaps[k].h && snaps[k + 1] && snaps[k + 1].w > snaps[k + 1].h;
       pages.push({ kind:'snaps', d, items:snaps.slice(k, k + (two ? 2 : 1)), label:'Fun photos' }); k += two ? 2 : 1;
     }
+    its.filter(i => i.type === 'shot' && i.bao).forEach(it => pages.push({ kind:'baophoto', d, item:it, label:'Bao told me' }));
     const photos = its.filter(i => i.type === 'photo');
     for (let k = 0; k < photos.length; k += 4) pages.push({ kind:'photos', d, items:photos.slice(k, k + 4), label:'Photos' });
     const bg = its.find(i => i.type === 'bingo'); if (bg) pages.push({ kind:'bingo', d, item:bg, label:'Car bingo' });
@@ -1174,6 +1201,25 @@ async function renderPage(p) {
       ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
       tape(ctx, PAGE_W / 2 - 90, top + i * (boxH + 50) + boxH / 2 - h / 2 - 46, 180, 48, i ? .12 : -.1, d.c);
     }
+  } else if (p.kind === 'baophoto') {   // a photo she showed Bao, with what he told her about it
+    dayHeader(ctx, d, 'Bao told me…');
+    const img = await blobToImage(p.item.blob), top = 330, maxW = PAGE_W - 200, maxH = PAGE_H * .48, k = Math.min(maxW / img.width, maxH / img.height), w = img.width * k, h = img.height * k;
+    ctx.save(); ctx.translate(PAGE_W / 2, top + h / 2 + 20); ctx.rotate(-.02);
+    ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8; ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40);
+    ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
+    tape(ctx, PAGE_W / 2 - 90, top - 20, 180, 48, -.08, d.c);
+    const by = top + h + 110, bx = 300, bw = PAGE_W - bx - 90;
+    ctx.font = `500 40px ${FONT_D}`; ctx.textAlign = 'left';
+    const lines = []; let line = '';
+    for (const word of p.item.bao.split(' ')) { const t = line ? line + ' ' + word : word; if (ctx.measureText(t).width > bw - 80 && line) { lines.push(line); line = word; } else line = t; }
+    if (line) lines.push(line);
+    const show = lines.slice(0, Math.floor((PAGE_H - by - 200) / 52)), bh = show.length * 52 + 70;
+    ctx.fillStyle = '#fff3d6'; roundRect(ctx, bx, by, bw, bh, 40); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx + 4, by + 60); ctx.lineTo(bx - 40, by + 90); ctx.lineTo(bx + 4, by + 110); ctx.fill();
+    ctx.fillStyle = '#2b2340'; show.forEach((l, i) => ctx.fillText(i === show.length - 1 && show.length < lines.length ? l + '…' : l, bx + 40, by + 70 + i * 52));
+    try { const b = await loadImg(BAO('wave')); ctx.drawImage(b, 70, by - 20, 200, 200); } catch (_) {}
+    ctx.fillStyle = '#5a5070'; ctx.font = `400 32px ${FONT_B}`; ctx.textAlign = 'center';
+    ctx.fillText(new Date(p.item.created).toLocaleString('en-SG', { timeZone:'Asia/Taipei', weekday:'long', hour:'numeric', minute:'2-digit' }), PAGE_W / 2, by + bh + 70);
   } else if (p.kind === 'bingo') {
     dayHeader(ctx, d, 'Car Bingo');
     const img = await blobToImage(p.item.blob), w = PAGE_W - 200, h = w * img.height / img.width;
@@ -1543,11 +1589,12 @@ const Buddy = {
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         this.photo = c.toDataURL('image/jpeg', .72);
         // A photo she takes for Bao is hers too: keep a good copy in today's "My photos", like the Fun Camera does.
-        const day = taipeiToday();
+        const day = taipeiToday(); this.shotId = null;
         if (sel === '#cam-input' && dayOf(day)) {
+          const id = this.shotId = 'shot-' + uid();
           const k2 = Math.min(1, 2048 / Math.max(img.width, img.height)), big = document.createElement('canvas');
           big.width = Math.round(img.width * k2); big.height = Math.round(img.height * k2); big.getContext('2d').drawImage(img, 0, 0, big.width, big.height);
-          big.toBlob(blob => blob && saveItem({ id:'shot-' + uid(), day, type:'shot', blob, w:big.width, h:big.height, name:`bao-photo-${Date.now()}.jpg` }).then(() => toast('📸 Saved in My photos')).catch(() => {}), 'image/jpeg', .88);
+          big.toBlob(blob => blob && saveItem({ id, day, type:'shot', blob, w:big.width, h:big.height, name:`bao-photo-${Date.now()}.jpg` }).then(() => toast('📸 Saved in My photos')).catch(() => {}), 'image/jpeg', .88);
         }
       } catch (_) { const t = "Hmm, I couldn't open that photo. Can you try another one?"; this.bubble('bao', t); return this.speak(t); }
       const p = this.bubble('me photo', ''), pic = new Image(); pic.src = this.photo; pic.alt = 'My photo'; p.append(pic);
@@ -1606,9 +1653,18 @@ const Buddy = {
     next(); const t = setInterval(next, 2400); f && f.classList.add('waiting');
     return () => { clearInterval(t); f && f.classList.remove('waiting'); };
   },
+  // What Bao said about a photo she took stays with that photo, so she can look back in My photos and her Memory Book.
+  async keepWords(id, text) {
+    for (let i = 0; i < 6; i++) {
+      const it = await DB.get(id);
+      if (it) { it.bao = text; await DB.put(it); Sync.kick(); return; }
+      await sleep(700);   // the photo may still be saving
+    }
+  },
   typeMode() { $('#bao-type').hidden = false; $('#bao-input').focus(); },
   async ask(text, shown) {
     if (this.busy) return; this.busy = true;
+    const shotId = shown ? this.shotId : null; this.shotId = null;
     this.picks();
     if (!shown) this.bubble('me', text);
     const key = 'bao-count-' + taipeiDate();
@@ -1632,6 +1688,7 @@ const Buddy = {
     } catch (_) { this.talk.pop(); answer = "Oops, I can't hear the internet right now. Let's try again in a bit!"; }
     ready(); wait.classList.remove('thinking'); wait.textContent = answer; $('#bao-log').scrollTop = 1e6;
     this.busy = false;
+    if (shotId && extra.text) this.keepWords(shotId, extra.text);
     if (this.open) {
       this.speak(answer);
       if (extra.cheer) { this.pose('cheer'); confetti(); Sound.play('cheer'); }

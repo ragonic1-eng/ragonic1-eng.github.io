@@ -315,12 +315,13 @@ routes.photos = async n => {
     <p class="ph-tip">${shots.length ? 'Tap a photo to ✨ decorate it for your book or 📮 make a stamp!' : 'No photos for this day yet.'}</p>
     <div class="ph-grid">
       <button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button>
-      ${shots.map(i => `<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}</button>`).join('')}
+      ${shots.map(i => `<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}</button>`).join('')}
     </div></div>`;
   $$('.ph-t[data-id]').forEach(b => b.onclick = () => {
     const it = shots.find(i => i.id === b.dataset.id); Sound.play('pop'); Hint.stop();
     const box = document.createElement('div'); box.className = 'ph-sheet';
     box.innerHTML = `<div class="ph-card"><img src="${blobURL(it)}" alt="">
+      ${it.bao ? `<div class="ph-bao">${baoFig('wave')}<p>${esc(it.bao)}</p><button class="btn ghost small" data-a="hear" aria-label="Hear Bao again">🔊</button></div>` : ''}
       <div class="ph-acts">
         <button class="btn teal" data-a="dec">✨ ${it.snapId && snaps.has(it.snapId) ? 'Change my decorated photo' : 'Decorate for my book'}</button>
         <button class="btn gold" data-a="stamp">📮 Make a stamp</button>
@@ -330,6 +331,7 @@ routes.photos = async n => {
     box.onclick = async e => {
       const a = e.target.closest('[data-a]'); if (!a && e.target !== box) return;
       const act = a ? a.dataset.a : 'x';
+      if (act === 'hear') return Voice.say(it.bao);
       if (act === 'del' && !confirm('Throw away this photo? (Stamps and decorated photos you made from it stay.)')) return;
       box.remove();
       if (act === 'dec') go(`#/camera/${n}/${it.id}`);
