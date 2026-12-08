@@ -1,7 +1,7 @@
 // node --test tests/bao-backend.mjs — Bao's edge function with mocked Supabase and relay responses (no network).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBaoHandler, cleanTalk, cleanContext, cleanAnswer } from '../supabase/functions/_shared/bao.mjs';
+import { createBaoHandler, cleanTalk, cleanContext, cleanAnswer, parseAnswer } from '../supabase/functions/_shared/bao.mjs';
 
 const ROOM = '13c244bf-c3b2-4819-9369-7ae3bdd9817a', KEY = 'a'.repeat(64), ORIGIN = 'https://ragonic1-eng.github.io';
 let ENV;
@@ -116,4 +116,20 @@ test('photos: anything that is not a small picture is refused before any paid ca
   }
   const { handler } = setup();
   assert.equal((await handler(post({ ...talk, context: { ...talk.context, pad: 'x'.repeat(30000) } }))).status, 413);
+});
+
+test('notes for the app are taken out of the spoken words', () => {
+  const a = parseAnswer('Ooh, it has **stripes**! Is it big or small?\n[[choices: Big | Small <b> | Tiny one | Extra]]\n[[cheer]] [[remember: loves capybaras]]');
+  assert.equal(a.text, 'Ooh, it has stripes! Is it big or small?'); assert.deepEqual(a.choices, ['Big', 'Small b', 'Tiny one']);
+  assert.equal(a.cheer, true); assert.equal(a.remember, 'loves capybaras');
+  assert.deepEqual(parseAnswer('Hi! [[choices: only one]] [[remember: room 207]]'), { text: 'Hi!', choices: [], cheer: false, remember: '' });
+});
+test('game and likes reach the model only when they are clean', async () => {
+  const c = cleanContext({ game: 'riddle', likes: ['capybaras <3', 12, 'x'.repeat(200)] });
+  assert.equal(c.game, 'riddle'); assert.deepEqual(c.likes.slice(0, 1), ['capybaras 3']); assert.equal(c.likes[1].length, 60);
+  assert.equal(cleanContext({ game: 'poker' }).game, '');
+  const { calls, handler } = setup({ gpt: [200, { choices: [{ finish_reason: 'stop', message: { content: 'Is it a sheep? [[choices: Yes | No]]' } }] }] });
+  const data = await (await handler(post({ ...talk, context: { ...talk.context, game: 'riddle' } }))).json();
+  assert.deepEqual(data, { text: 'Is it a sheep?', choices: ['Yes', 'No'], cheer: false, remember: '' });
+  assert.match(calls[1].body.messages[0].content, /"game":"riddle"/);
 });

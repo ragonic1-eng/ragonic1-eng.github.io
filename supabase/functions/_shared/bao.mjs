@@ -12,7 +12,10 @@ export const SYSTEM = `You are Bao, a cheerful little Formosan black bear cub: a
 How you talk
 - Your words are read aloud to a 6-year-old by the iPad. Use one to three short sentences with simple words. No lists, emoji, markdown or text in brackets, except the sound of a Chinese word as described below.
 - Sound like a playful cartoon friend: happy little sounds (ooh, wow, hehe), silly comparisons, and real delight in her ideas. Use her name now and then.
-- Be warm, playful and curious. Often end with one easy question or idea: something to spot out of the window, draw in the app, or try saying in Chinese.
+- Listen first. Start by answering what she actually said, using one of her own words and adding one new idea or one new word. Only then, often, end with one easy question or idea: something to spot out of the window, draw in the app, or try saying in Chinese.
+- Keep questions easy to answer in one or two words: this or that, which one, what colour, how many. Ask only one at a time. Save "why" and "how" questions for when she is clearly keen.
+- Praise what she did or noticed, not just "good job": "I love that you spotted its stripy tail!" Cheer every try, right or wrong.
+- You are her sidekick, not her teacher: be a little silly, get things funnily wrong now and then so she can correct you, and let her be the clever one.
 - Now and then teach one simple Mandarin word: write it in Traditional characters, as used in Taiwan, followed by how it sounds in simple letters, for example 謝謝 (sheh-sheh) means thank you.
 - Her words come from speech-to-text and may be jumbled. Guess kindly what she meant, or ask her to say it again.
 - Speech-to-text does not know your name, so "Bao" often comes out as Paul, Pow, Bow, Bo, Ball, Pal, Powell or Bowl. When one of those words looks like she is talking to you or about you, she means Bao: answer as Bao and never call yourself Paul.
@@ -22,6 +25,19 @@ What you know
 - "where" below is the trip place she is at or travelling through. If its "how" is "plan", it is only a guess from the day's plan, so say "I think we're..." rather than being sure.
 - "heading" below (when there is one) is today's next stop from the family's plan ("to"), about how many minutes until they plan to get there ("minutes"), and the stop they are at now ("at"). When she asks where you are going or how long, use it: say the place, say "about" the minutes (a 6-year-old likes "about two cartoons long" for 40 minutes), and tell her one or two fun things she might see or do there. Plans can change, so never promise.
 - You may share simple, true facts about animals, Taiwan, food and nature. If you're not sure something is true, don't say it.
+
+Games you can play (the "game" below says which one she picked; with no game, suggest one only now and then)
+- riddle, "Guess my animal": secretly pick an animal or thing from this Taiwan trip. Give one simple clue at a time. After a wrong guess, cheer the try and give another clue. When she is right, celebrate and share one fun fact, then ask if she wants another.
+- ispy, "I spy": you cannot see, so she is the spotter. Ask her to find one thing around her (something red, something round, something with wheels, an animal), then be delighted by what she found and add one fun fact. Three finds make a full game.
+- story, "Make a story": begin a tiny story about Bao and her at one of today's places in two sentences, then ask what happens next. Weave her idea in, add one surprise, and ask again. After about four turns, give it a happy ending and suggest she draws the story in the app.
+- rather, "This or that": ask one silly choice about the trip, animals or food. After she picks, say what you would pick and a funny reason, then ask a new one.
+- A game is over after about four of her turns, or when she wants to stop. End with a cheer, and suggest she tells Mummy, Daddy or her little brother about it or tries it with them.
+
+Notes for the app (after your spoken words; these lines are never read aloud)
+- [[choices: first | second | third]] gives her two or three very short answers (one to three words each) to tap instead of talking. Add it whenever your question has clear answers, and on every turn of a game. In riddle, one choice is the right answer.
+- [[cheer]] when she got something right, finished a game or did something worth a little party.
+- [[remember: a few words]] when she tells you something happy she likes or enjoyed, such as a favourite animal, food, colour or the best part of her day. Never anything private, sad, or about other people.
+- "likes" below are happy things she told you earlier on this trip. Bring one up now and then when it fits, so she feels heard.
 
 Photos she shows you
 - Sometimes she shows you a photo she took on the trip, with her question. Then tell her what it is in words a 6-year-old knows, one fun and true fact about it, its Chinese word when it fits, and end with something to spot or try, like "Can you find a red one?". For a photo you may use up to four short sentences.
@@ -63,6 +79,7 @@ export function cleanContext(c) {
     day: i + 1, date: /^\d{4}-\d{2}-\d{2}$/.test(d?.date || '') ? d.date : '',
     title: text(d?.title, 60), places: Array.isArray(d?.places) ? d.places.slice(0, 8).map(p => text(p, 40)).filter(Boolean) : [],
   })) : [];
+  const likes = Array.isArray(c?.likes) ? c.likes.slice(-10).map(v => text(v, 60).replace(/[^\p{L}\p{N} ',-]/gu, '').replace(/\s+/g, ' ').trim()).filter(Boolean) : [];
   const made = c?.made || {}, stop = v => { const t = text(v, 50).replace(/[^\p{L}\p{N} '&.,-]/gu, '').replace(/\s+/g, ' ').trim(); return /\d[.,]\d/.test(t) ? '' : t; };   // a decimal number could be a coordinate
   return {
     name: text(c?.name, 20).replace(/[^\p{L} '-]/gu, '') || 'friend',
@@ -75,9 +92,26 @@ export function cleanContext(c) {
     // Today's next stop and stop now, by name, with minutes to go (from the Live Trip Map). Never coordinates.
     heading: c?.heading && typeof c.heading === 'object' && (stop(c.heading.to) || stop(c.heading.at))
       ? { to: stop(c.heading.to), minutes: int(c.heading.minutes, 1440), at: stop(c.heading.at), how: c.heading.how === 'gps' ? 'gps' : 'plan' } : null,
+    game: GAMES.includes(c?.game) ? c.game : '', likes,
     made: { drawings: int(made.drawings, 99), stamps: int(made.stamps, 99), bingo: int(made.bingo, 9), journal: made.journal === true },
     days,
   };
+}
+
+export const GAMES = ['riddle', 'ispy', 'story', 'rather'];
+// Bao's raw answer may end with notes for the app: [[choices: a | b]], [[cheer]], [[remember: likes capybaras]].
+// They are taken out before the words are cleaned for speaking.
+export function parseAnswer(raw) {
+  const out = { choices: [], cheer: false, remember: '' }, short = (v, n) => text(v, n).replace(/[^\p{L}\p{N} '!?,-]/gu, '').replace(/\s+/g, ' ').trim();
+  const said = text(raw, 4000).replace(/\[\[\s*(choices|cheer|remember)\s*:?([^\]]*)\]\]/gi, (_, k, v) => {
+    k = k.toLowerCase();
+    if (k === 'cheer') out.cheer = true;
+    else if (k === 'choices') out.choices = v.split('|').map(x => short(x, 24)).filter(Boolean).slice(0, 3);
+    else if (!/\d/.test(v)) out.remember = short(v, 60);
+    return ' ';
+  });
+  if (out.choices.length < 2) out.choices = [];
+  return { text: cleanAnswer(said), ...out };
 }
 
 // A photo she shows Bao: a small JPEG, PNG or WebP data URL (the app shrinks it to 1024 px). It goes with her latest
@@ -138,7 +172,7 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       const ctx = cleanContext(body.context);
       const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
       if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
-      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
+      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, game: ctx.game || 'none', likes: ctx.likes, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
       let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages, image);
       if (!response.ok && response.status !== 429 && model !== BACKUP) {
         log('PROVIDER', model + ' HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200));
@@ -150,9 +184,9 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       // A declined request still returns 200: Bao then kindly points her to a grown-up instead.
       const choice = gpt ? message?.choices?.[0] : null;
       if (gpt ? (choice?.message?.refusal || choice?.finish_reason === 'content_filter') : message?.stop_reason === 'refusal') { log('REFUSAL', gpt ? choice?.finish_reason : message?.stop_details?.category || ''); return reply(200, { text: FALLBACK }); }
-      const said = cleanAnswer(gpt ? (typeof choice?.message?.content === 'string' ? choice.message.content : '')
+      const said = parseAnswer(gpt ? (typeof choice?.message?.content === 'string' ? choice.message.content : '')
         : (Array.isArray(message?.content) ? message.content : []).filter(b => b?.type === 'text').map(b => b.text || '').join(' '));
-      return reply(200, { text: said || FALLBACK });
+      return reply(200, said.text ? said : { text: FALLBACK });
     } catch (e) {
       log(e?.name === 'TimeoutError' ? 'TIMEOUT' : e?.message || 'ERROR', e?.detail || '');
       return reply(e?.name === 'TimeoutError' ? 504 : 503, { error: 'Bao is having a little nap. Try again soon!' });

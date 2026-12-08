@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v29';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v30';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1428,6 +1428,7 @@ const Buddy = {
         <button class="btn teal big-talk" id="b-talk" data-quiet aria-label="Hold to talk to Bao"><span class="ring"></span><span class="mic">🎤</span><span class="lbl">Hold to talk to Bao</span><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
         <button class="btn orange b-snap" id="b-snap" hidden>📷 What's this? Show Bao!</button>
         <button class="btn ghost b-pic" id="b-pic" hidden aria-label="Show Bao a photo from my photos">🖼️</button>
+        <button class="btn teal" id="b-play" hidden>🎲 Play</button>
         <button class="btn" id="b-fact">📚 Fun fact</button>
         <button class="btn" id="b-word">🀄 Chinese word</button>
         <button class="btn ghost" id="b-again" aria-label="Say it again">🔊</button>
@@ -1438,6 +1439,7 @@ const Buddy = {
     $('#b-fact').onclick = () => this.fact();
     $('#b-word').onclick = () => this.word();
     $('#b-again').onclick = () => this.last && this.speak(this.last);
+    $('#b-play').onclick = () => this.play();
     $('#b-snap').onclick = () => this.snap('#cam-input');
     $('#b-pic').onclick = () => this.snap('#pick-input');
     this.wireTalk();
@@ -1453,8 +1455,8 @@ const Buddy = {
     const s = $('#bao-sheet'); clearTimeout(this._ht); s.classList.remove('closing'); this.unnudge();
     this.open = true; s.hidden = false; document.body.classList.add('bao-open');
     const on = await this.chatReady();
-    $('#b-talk').hidden = $('#b-snap').hidden = $('#b-pic').hidden = !on;
-    this.talk = []; this.photo = null; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
+    $('#b-talk').hidden = $('#b-snap').hidden = $('#b-pic').hidden = $('#b-play').hidden = !on;
+    this.talk = []; this.photo = null; this.game = ''; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
     const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
     this.bubble('bao', line + (on ? ' Hold the big button and talk to me!' : ''));
     if (on && Hint.fresh('talk')) Hint.show([{ at: '#b-talk', hold: 1600, label: 'Hold & talk' }], { key: 'talk', wait: 1500 });
@@ -1502,6 +1504,22 @@ const Buddy = {
   word() {
     const d = dayOf(this.day || taipeiToday()) || pick(DAYS); const [, en, zh] = pick(d.bingo);
     const t = `In Chinese, ${en.toLowerCase()} is ${zh}. Can you say ${zh}?`; this.bubble('bao', t); this.speak(t);
+  },
+  // Big buttons under Bao's words, so she can tap an answer instead of talking (speech-to-text often mishears children).
+  picks(list, fn) {
+    $$('#bao-log .bao-picks').forEach(n => n.remove());
+    if (!list || !list.length) return;
+    const row = document.createElement('div'); row.className = 'bao-picks';
+    list.forEach(([label, value]) => { const b = document.createElement('button'); b.className = 'btn small ghost'; b.textContent = label; b.onclick = () => { if (this.busy) return; Sound.play('pop'); row.remove(); fn(value, label); }; row.append(b); });
+    $('#bao-log').append(row); $('#bao-log').scrollTop = 1e6;
+  },
+  // Games with Bao: each one is a few short turns with tap-answers, then Bao sends her back to the real world.
+  GAMES: [['🐾 Guess my animal', 'riddle', "Let's play Guess my animal!"], ['🕵️ I spy', 'ispy', "Let's play I spy!"], ['📖 Make a story', 'story', "Let's make a story together!"], ['🤪 This or that', 'rather', "Let's play This or that!"]],
+  play() {
+    if (this.busy) return;
+    if (!navigator.onLine) { const t = "I need internet to play games. Want a fun fact instead?"; this.bubble('bao', t); return this.speak(t); }
+    const t = 'Yay, a game! Which one shall we play?'; this.bubble('bao', t); this.speak(t); this.pose('cheer');
+    this.picks(this.GAMES.map(g => [g[0], g]), g => { this.game = g[1]; this.photo = null; this.talk = []; this.ask(g[2]); });
   },
   // Show Bao a photo: he says what it is in simple words, with a fun fact and something to spot. Follow-up questions
   // (hold to talk) are about the same photo until the chat closes. The photo is shrunk and sent once per question,
@@ -1567,25 +1585,34 @@ const Buddy = {
   typeMode() { $('#bao-type').hidden = false; $('#bao-input').focus(); },
   async ask(text, shown) {
     if (this.busy) return; this.busy = true;
+    this.picks();
     if (!shown) this.bubble('me', text);
     const key = 'bao-count-' + taipeiDate();
     const used = (await DB.kget(key)) || 0, limit = (await DB.kget('bao-limit')) || 40;
     if (used >= limit) { this.busy = false; const t = "I'm sleepy from all our chatting! Let's draw something, and talk again tomorrow."; this.bubble('bao', t); this.speak(t); return this.pose('sleepy'); }
     this.talk.push({ role:'user', text });
     const wait = this.bubble('bao thinking', '…'); this.pose('think');
-    let answer;
+    let answer, extra = {};
     try {
       const [cfg, room, ctx] = await Promise.all([this.server(), DB.kget('bao-room'), this.context()]);
       const r = await fetch(cfg.url, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:cfg.key }, referrerPolicy:'no-referrer', signal:AbortSignal.timeout(45000),
         body:JSON.stringify({ roomId:room.id, roomKey:room.key, messages:this.talk, context:ctx, ...(this.photo ? { image:this.photo } : {}) }) });
       const data = await r.json().catch(() => ({}));
       answer = data.text || data.error || 'Hmm, I missed that. Can you say it again?';
-      if (data.text) { this.talk.push({ role:'assistant', text:data.text }); await DB.kset(key, used + 1); }
+      if (data.text) {
+        this.talk.push({ role:'assistant', text:data.text }); await DB.kset(key, used + 1); extra = data;
+        // Happy things she told Bao (a favourite animal, the best part of the day) stay on this iPad, so Bao can bring them up later.
+        if (typeof data.remember === 'string' && data.remember) { const likes = ((await DB.kget('bao-likes')) || []).filter(l => l !== data.remember); likes.push(data.remember); await DB.kset('bao-likes', likes.slice(-10)); }
+      }
       else this.talk.pop();
     } catch (_) { this.talk.pop(); answer = "Oops, I can't hear the internet right now. Let's try again in a bit!"; }
     wait.classList.remove('thinking'); wait.textContent = answer; $('#bao-log').scrollTop = 1e6;
     this.busy = false;
-    if (this.open) this.speak(answer);
+    if (this.open) {
+      this.speak(answer);
+      if (extra.cheer) { this.pose('cheer'); confetti(); Sound.play('cheer'); }
+      if (Array.isArray(extra.choices)) this.picks(extra.choices.map(c => [c, c]), c => this.ask(c));
+    }
     const log = (await DB.kget('bao-log')) || [];
     log.push({ t:Date.now(), me:(this.photo && shown ? '📷 ' : '') + text, bao:answer }); await DB.kset('bao-log', log.slice(-300));
   },
@@ -1597,7 +1624,7 @@ const Buddy = {
     const today = taipeiToday(), items = today ? await DB.byDay(today) : [];
     const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Taipei', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date());
     const w = Where.now();   // only a place name from the trip plan leaves the iPad, never coordinates
-    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how }, heading:Live.heading(),
+    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how }, heading:Live.heading(), game:this.game || '', likes:(await DB.kget('bao-likes')) || [],
       made:{ drawings:items.filter(i => i.type === 'drawing').length, stamps:items.filter(i => i.type === 'stamp').length,
         bingo:today ? ((await DB.kget('bingo-' + today)) || []).filter(Boolean).length : 0, journal:items.some(i => i.type === 'journal') },
       days:DAYS.map(d => ({ date:d.date, title:d.title, places:d.places })) };
@@ -1833,7 +1860,7 @@ routes.parent = async () => {
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
   const baoRoom = await DB.kget('bao-room'), baoOn = !!(await DB.kget('bao-on')), baoMute = !!(await DB.kget('bao-mute'));
   const baoLimit = (await DB.kget('bao-limit')) || 40, baoLog = (await DB.kget('bao-log')) || [];
-  const baoToday = (await DB.kget('bao-count-' + taipeiDate())) || 0;
+  const baoToday = (await DB.kget('bao-count-' + taipeiDate())) || 0, baoLikes = (await DB.kget('bao-likes')) || [];
   const whereOn = !!(await DB.kget('where-on')), w = Where.now();
   app.innerHTML = `<div class="screen">
     ${bar('Grown-ups', 'Settings and backup')}
@@ -1857,13 +1884,14 @@ routes.parent = async () => {
     <div class="form" style="margin-top:20px">
       <label>🐻 Talk to Bao (AI chat)</label>
       <p>Status: <b class="status">${baoRoom ? (baoOn ? 'On' : 'Connected, switched off') : 'Not connected'}</b>${baoRoom ? ` · trip ${esc(baoRoom.id.slice(0, 8))}…` : ''} · ${baoToday} talk(s) today.</p>
-      <p>Bao answers with ChatGPT (OpenAI) through the family's Orbit server, using the same key as Orbit's chat. The key never comes to this iPad. Each question, the child's first name, the trip outline and the name of the place you're at go to the AI to get an answer. Needs internet. Fun facts, Chinese words, the map and Bao's voice work offline.</p>
+      <p>Bao answers with ChatGPT (OpenAI) through the family's Orbit server, using the same key as Orbit's chat. The key never comes to this iPad. Each question, the child's first name, the trip outline, the name of the place you're at, any photo she chooses to show Bao, and the happy things Bao remembers (below) go to the AI to get an answer. Photos are shrunk and not kept on the server. Needs internet. Fun facts, Chinese words, the map and Bao's voice work offline.</p>
       <label for="baolink">Paste the family Orbit trip link (once)</label><input type="text" id="baolink" placeholder="${baoRoom ? 'Connected. Paste again only to change it.' : 'https://…#room=…&key=…'}" autocomplete="off">
       <label for="baolim">Talks per day on this iPad</label><input type="number" id="baolim" min="5" max="60" value="${baoLimit}">
       <div class="row checks"><label><input type="checkbox" id="baoon" ${baoOn ? 'checked' : ''}> Bao can chat</label><label><input type="checkbox" id="baomute" ${baoMute ? 'checked' : ''}> Bao stays quiet (no voice)</label></div>
       <label for="baovoice">Bao's voice on this device</label>
       <div class="row"><select id="baovoice"><option value="">Automatic</option>${Voice.english().map(v => `<option ${localStorage.getItem('bao-voice') === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select><button class="btn small ghost" id="baovtest">🔊 Test</button></div>
       <div class="row"><button class="btn small teal" id="baosave">Save</button><button class="btn small ghost" id="baoforget">Disconnect</button></div>
+      <p>Bao remembers (on this iPad only): <b>${baoLikes.length ? esc(baoLikes.join(' · ')) : 'nothing yet'}</b> ${baoLikes.length ? '<button class="btn small ghost" id="baolikes">Forget these</button>' : ''}</p>
       <details class="bao-read"><summary>Read Bao's chats (${baoLog.length})</summary>${baoLog.length ? baoLog.slice(-60).reverse().map(l => `<p><small>${new Date(l.t).toLocaleString('en-GB', { timeZone:'Asia/Taipei', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small><br><b>${esc(name)}:</b> ${esc(l.me)}<br><b>Bao:</b> ${esc(l.bao)}</p>`).join('') : '<p>No chats yet.</p>'}
         ${baoLog.length ? '<button class="btn small ghost" id="baoclear">Clear chat history</button>' : ''}</details>
     </div>
@@ -1932,6 +1960,7 @@ routes.parent = async () => {
     Where.start();
   };
   $('#baoforget').onclick = async () => { await DB.kdel('bao-room'); await DB.kset('bao-on', false); toast('Bao disconnected'); render(); };
+  if ($('#baolikes')) $('#baolikes').onclick = async () => { await DB.kdel('bao-likes'); toast('Bao forgot them'); render(); };
   if ($('#baoclear')) $('#baoclear').onclick = async () => { if (confirm("Clear Bao's chat history on this iPad?")) { await DB.kdel('bao-log'); render(); } };
   $('#savecfg').onclick = async () => { await DB.kset('od-client', $('#cid').value.trim()); await DB.kset('od-folder', $('#fold').value.trim() || 'Taiwan Passport 2026'); toast('Saved'); render(); };
   $('#signin').onclick = async () => { await DB.kset('od-client', $('#cid').value.trim()); Sync.signIn(); };
