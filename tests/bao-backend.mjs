@@ -96,3 +96,24 @@ test('heading: next stop names and minutes only, never coordinates', () => {
   assert.equal(cleanContext({ heading: 'Taipei' }).heading, null);
   assert.equal(cleanContext({}).heading, null);
 });
+
+const PIC = 'data:image/jpeg;base64,' + 'A'.repeat(4000);
+test('a photo goes with her latest question: image_url for ChatGPT, an image block for Claude', async () => {
+  let { calls, handler } = setup();
+  let r = await handler(post({ ...talk, image: PIC })); assert.equal(r.status, 200);
+  const last = calls[1].body.messages.at(-1);
+  assert.equal(last.content[1].image_url.url, PIC); assert.match(last.content[0].text, /showing you this photo\. hello bao/);
+  ({ calls, handler } = setup({ model: 'claude-opus-5-5' }));
+  await handler(post({ ...talk, image: PIC }));
+  const c = calls[1].body.messages.at(-1).content;
+  assert.deepEqual(c[0], { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'A'.repeat(4000) } });
+  assert.match(calls[1].body.system, /Photos she shows you/);
+});
+test('photos: anything that is not a small picture is refused before any paid call', async () => {
+  for (const image of ['https://evil.example/x.jpg', 'data:image/svg+xml;base64,AAAA', 'data:image/jpeg;base64,' + 'A'.repeat(900000)]) {
+    const { calls, handler } = setup();
+    const r = await handler(post({ ...talk, image })); assert.ok([400, 413].includes(r.status)); assert.equal(calls.length, 0);
+  }
+  const { handler } = setup();
+  assert.equal((await handler(post({ ...talk, context: { ...talk.context, pad: 'x'.repeat(30000) } }))).status, 413);
+});

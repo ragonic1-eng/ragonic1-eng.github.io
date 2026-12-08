@@ -1024,3 +1024,13 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 }
 @media (prefers-reduced-motion:reduce){.lv-pin.next,.lv-stop .e{animation:none!important}}
 .lv-bar[hidden]{display:none}
+
+/* Bao's photo explainer */
+.bao-btns .b-snap{grid-column:1/4;min-height:72px;font-size:26px}
+.bao-btns .b-pic{min-height:72px;font-size:30px}
+.bao-btns .b-snap[hidden],.bao-btns .b-pic[hidden]{display:none}
+.bao-log p.photo{padding:6px;background:#d6f0ef}
+.bao-log p.photo img{display:block;max-width:min(260px,60vw);max-height:220px;border-radius:18px}
+@media (max-width:820px){.bao-btns .b-snap{grid-column:1/2;font-size:21px}}
+.btn.orange{background:#f28c28;box-shadow:0 6px 0 #b35f10,0 12px 20px rgba(0,0,0,.15)}
+.btn.orange:active{box-shadow:0 2px 0 #b35f10}

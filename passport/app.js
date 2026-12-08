@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v27';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v28';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1426,6 +1426,8 @@ const Buddy = {
       <form class="bao-type" id="bao-type" hidden><input id="bao-input" autocomplete="off" enterkeyhint="send" placeholder="Type, or tap 🎤 on the keyboard"><button class="btn small teal">Send</button></form>
       <div class="bao-btns">
         <button class="btn teal big-talk" id="b-talk" data-quiet aria-label="Hold to talk to Bao"><span class="ring"></span><span class="mic">🎤</span><span class="lbl">Hold to talk to Bao</span><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+        <button class="btn orange b-snap" id="b-snap" hidden>📷 What's this? Show Bao!</button>
+        <button class="btn ghost b-pic" id="b-pic" hidden aria-label="Show Bao a photo from my photos">🖼️</button>
         <button class="btn" id="b-fact">📚 Fun fact</button>
         <button class="btn" id="b-word">🀄 Chinese word</button>
         <button class="btn ghost" id="b-again" aria-label="Say it again">🔊</button>
@@ -1436,6 +1438,8 @@ const Buddy = {
     $('#b-fact').onclick = () => this.fact();
     $('#b-word').onclick = () => this.word();
     $('#b-again').onclick = () => this.last && this.speak(this.last);
+    $('#b-snap').onclick = () => this.snap('#cam-input');
+    $('#b-pic').onclick = () => this.snap('#pick-input');
     this.wireTalk();
     $('#bao-type').onsubmit = e => { e.preventDefault(); const t = $('#bao-input').value.trim(); $('#bao-input').value = ''; if (t) this.ask(t); };
     DB.kget('bao-mute').then(m => { this.mute = !!m; });
@@ -1449,8 +1453,8 @@ const Buddy = {
     const s = $('#bao-sheet'); clearTimeout(this._ht); s.classList.remove('closing'); this.unnudge();
     this.open = true; s.hidden = false; document.body.classList.add('bao-open');
     const on = await this.chatReady();
-    $('#b-talk').hidden = !on;
-    this.talk = []; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
+    $('#b-talk').hidden = $('#b-snap').hidden = $('#b-pic').hidden = !on;
+    this.talk = []; this.photo = null; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
     const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
     this.bubble('bao', line + (on ? ' Hold the big button and talk to me!' : ''));
     if (on && Hint.fresh('talk')) Hint.show([{ at: '#b-talk', hold: 1600, label: 'Hold & talk' }], { key: 'talk', wait: 1500 });
@@ -1498,6 +1502,28 @@ const Buddy = {
   word() {
     const d = dayOf(this.day || taipeiToday()) || pick(DAYS); const [, en, zh] = pick(d.bingo);
     const t = `In Chinese, ${en.toLowerCase()} is ${zh}. Can you say ${zh}?`; this.bubble('bao', t); this.speak(t);
+  },
+  // Show Bao a photo: he says what it is in simple words, with a fun fact and something to spot. Follow-up questions
+  // (hold to talk) are about the same photo until the chat closes. The photo is shrunk and sent once per question,
+  // only to Bao's chat; it is not kept there. The full photo stays in the iPad's own photos.
+  snap(sel) {
+    if (this.busy) return;
+    if (!navigator.onLine) { const t = "I need internet to look at photos. Let's try again soon!"; this.bubble('bao', t); return this.speak(t); }
+    Voice.stop();
+    const inp = $(sel); inp.value = '';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      try {
+        const img = await blobToImage(f), k = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        this.photo = c.toDataURL('image/jpeg', .72);
+      } catch (_) { const t = "Hmm, I couldn't open that photo. Can you try another one?"; this.bubble('bao', t); return this.speak(t); }
+      const p = this.bubble('me photo', ''), pic = new Image(); pic.src = this.photo; pic.alt = 'My photo'; p.append(pic);
+      pic.onload = () => { $('#bao-log').scrollTop = 1e6; };
+      this.ask('What is this in my photo? Tell me about it!', true);
+    };
+    inp.click();
   },
   async chatReady() { return !!(await DB.kget('bao-on')) && !!(await DB.kget('bao-room')); },
   // Voice in: the iPad's own speech recognition when it has it, otherwise the keyboard (which has its own 🎤).
@@ -1551,7 +1577,7 @@ const Buddy = {
     try {
       const [cfg, room, ctx] = await Promise.all([this.server(), DB.kget('bao-room'), this.context()]);
       const r = await fetch(cfg.url, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:cfg.key }, referrerPolicy:'no-referrer', signal:AbortSignal.timeout(45000),
-        body:JSON.stringify({ roomId:room.id, roomKey:room.key, messages:this.talk, context:ctx }) });
+        body:JSON.stringify({ roomId:room.id, roomKey:room.key, messages:this.talk, context:ctx, ...(this.photo ? { image:this.photo } : {}) }) });
       const data = await r.json().catch(() => ({}));
       answer = data.text || data.error || 'Hmm, I missed that. Can you say it again?';
       if (data.text) { this.talk.push({ role:'assistant', text:data.text }); await DB.kset(key, used + 1); }
@@ -1561,7 +1587,7 @@ const Buddy = {
     this.busy = false;
     if (this.open) this.speak(answer);
     const log = (await DB.kget('bao-log')) || [];
-    log.push({ t:Date.now(), me:text, bao:answer }); await DB.kset('bao-log', log.slice(-300));
+    log.push({ t:Date.now(), me:(this.photo && shown ? '📷 ' : '') + text, bao:answer }); await DB.kset('bao-log', log.slice(-300));
   },
   async server() {
     if (!this._cfg) this._cfg = fetch('../config.json', { cache:'no-cache' }).then(r => r.json()).then(c => ({ url:String(c.supabaseUrl).replace(/\/$/, '') + '/functions/v1/bao-chat', key:c.supabaseKey }));
