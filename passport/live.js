@@ -93,6 +93,12 @@ const Live = {
     if (st.phase === 'going') return [`We're on our way to ${nx.emoji} ${nx.name}!`, this.wait(st.left, st.km)];
     return ['All done for today! Sleep tight 🌙', tomorrow ? `Tomorrow: ${TEASE[tomorrow.n]}` : 'Next stop: our own beds at home!'];
   },
+  // The big "how many minutes more?" number: only while we're on the way somewhere.
+  countdown(st) {
+    if (!st || st.phase !== 'going' || !st.next) return null;
+    const almost = (st.km != null && st.km < .4) || st.left <= 2;
+    return { min:st.left, almost, to:`${st.next.emoji} ${st.next.name}`, emoji:st.next.emoji };
+  },
   // What Bao's chat may know about where we're heading: names and minutes only, never coordinates.
   heading() {
     const st = this.trip && this.status(); if (!st || !['before', 'at', 'going'].includes(st.phase)) return null;
@@ -150,6 +156,8 @@ const Live = {
       $('#lv-fill').style.width = (st.progress * 100).toFixed(1) + '%'; $('#lv-car').style.left = `calc(${(st.progress * 100).toFixed(1)}% - 26px)`;
       $('#lv-from').textContent = st.prev.emoji; $('#lv-to').textContent = st.next.emoji;
     }
+    const cd = $('#lv-count'), c = this.countdown(st); cd.hidden = !c;
+    if (c) cd.innerHTML = c.almost ? `<b class="almost">🎉 Almost there!</b>` : `<b>${c.min}</b><span>minute${c.min === 1 ? '' : 's'} to go<br>until ${c.to}</span>`;
     $('#lv-how').textContent = !st || st.phase === 'off' ? '' : st.how === 'gps' ? '📍 Bao is following this iPad' : '🗓️ Bao is guessing from the plan';
     const list = $('#lv-stops'); if (!list) return;
     list.innerHTML = st && st.stops ? st.stops.map(o => {
@@ -193,6 +201,7 @@ routes.live = async () => {
       <aside class="lv-side">
         <div class="lv-card">
           <div class="lv-top">${baoFig('wave', 'lv-baofig').replace('class="bao-fig ', 'id="lv-baofig" class="bao-fig ')}<div><p id="lv-now" class="lv-now">Bao is looking at the map…</p><p id="lv-sub" class="lv-sub"></p></div></div>
+          <div class="lv-count" id="lv-count" hidden></div>
           <div class="lv-bar" id="lv-bar" hidden><span id="lv-from"></span><div class="lv-track"><div class="lv-fill" id="lv-fill"></div><span class="lv-car" id="lv-car">🚗</span></div><span id="lv-to"></span></div>
           <button class="btn teal lv-ask" id="lv-ask">🐻 Bao, where are we going?</button>
           <small class="lv-how" id="lv-how"></small>
@@ -215,3 +224,27 @@ routes.live = async () => {
   Live.arrived(st);
   setTimeout(() => Live.sayNow(), 700);
 };
+
+/* The countdown pill: on every screen while we're driving, so "how many minutes more?" is always one look away.
+   Tapping it opens the Live Trip Map. It hides on the map itself and on drawing and game screens. */
+const Countdown = {
+  QUIET: ['live', 'parent', 'draw', 'board', 'stamp', 'journal', 'guard', 'camera'],
+  paint() {
+    let b = $('#lv-pill');
+    if (!b) { b = document.createElement('button'); b.id = 'lv-pill'; b.hidden = true; b.onclick = () => go('#/live'); document.body.append(b); }
+    const c = Live.trip && !document.hidden ? Live.countdown(Live.status()) : null;
+    b.hidden = !c || this.QUIET.includes(document.body.dataset.screen);
+    if (!c) return;
+    b.innerHTML = c.almost ? `🎉 Almost there! ${c.emoji}` : `🚗 <b>${c.min}</b> min to ${c.emoji}`;
+    b.setAttribute('aria-label', c.almost ? 'Almost there! Open the live trip map' : `${c.min} minutes to go. Open the live trip map`);
+  },
+  async start() {
+    if (!(await DB.kget('bao-room'))) return;
+    await Live.load(); this.paint();
+    setInterval(() => this.paint(), 15000);
+    setInterval(() => { if (!document.hidden) Live.load().then(() => this.paint()); }, 180000);
+    addEventListener('hashchange', () => setTimeout(() => this.paint(), 50));
+    document.addEventListener('visibilitychange', () => this.paint());
+  },
+};
+Countdown.start();
