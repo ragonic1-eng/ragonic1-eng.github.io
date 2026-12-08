@@ -215,9 +215,10 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-// Talks per day on this iPad: 600 unless a grown-up set another number (the old defaults, 40, 100 and 300, count as unset).
-const baoLimitOf = v => !v || v === 40 || v === 100 || v === 300 ? 600 : v;
-const APP_V = 'v44';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+// Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
+// ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
+const baoLimitOf = v => v || 600;
+const APP_V = 'v45';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1692,7 +1693,7 @@ const Buddy = {
     this.picks();
     if (!shown) this.bubble('me', text);
     const key = 'bao-count-' + taipeiDate();
-    const used = (await DB.kget(key)) || 0, limit = baoLimitOf(await DB.kget('bao-limit'));
+    const used = (await DB.kget(key)) || 0, limit = baoLimitOf(await DB.kget('bao-daily'));
     if (used >= limit) { this.busy = false; const t = "I'm sleepy from all our chatting! Let's draw something, and talk again tomorrow."; this.bubble('bao', t); this.speak(t); return this.pose('sleepy'); }
     this.talk.push({ role:'user', text });
     const wait = this.bubble('bao thinking', '…'), ready = this.waiting(wait, this.photo && shown); this.pose('think');
@@ -1974,7 +1975,7 @@ routes.parent = async () => {
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
   const baoRoom = await DB.kget('bao-room'), baoOn = !!(await DB.kget('bao-on')), baoMute = !!(await DB.kget('bao-mute'));
-  const baoLimit = baoLimitOf(await DB.kget('bao-limit')), baoLog = (await DB.kget('bao-log')) || [];
+  const baoLimit = baoLimitOf(await DB.kget('bao-daily')), baoLog = (await DB.kget('bao-log')) || [];
   const baoToday = (await DB.kget('bao-count-' + taipeiDate())) || 0, baoLikes = (await DB.kget('bao-likes')) || [];
   const whereOn = !!(await DB.kget('where-on')), w = Where.now();
   app.innerHTML = `<div class="screen">
@@ -2065,7 +2066,7 @@ routes.parent = async () => {
       if (!m) return toast('That link has no room and key in it. Copy the full Orbit share link.', 3500);
       await DB.kset('bao-room', { id:m[1], key:m[2] });
     }
-    await DB.kset('bao-limit', Math.min(1000, Math.max(5, parseInt($('#baolim').value, 10) || 600)));
+    await DB.kset('bao-daily', Math.min(1000, Math.max(5, parseInt($('#baolim').value, 10) || 600)));
     await DB.kset('bao-on', $('#baoon').checked); await DB.kset('bao-mute', $('#baomute').checked); Buddy.mute = $('#baomute').checked;
     toast('Saved'); render();
   };
