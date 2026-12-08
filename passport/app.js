@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v31';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v32';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1458,7 +1458,7 @@ const Buddy = {
     this.open = true; s.hidden = false; document.body.classList.add('bao-open');
     const on = await this.chatReady();
     $('#b-talk').hidden = $('#b-snap').hidden = $('#b-pic').hidden = $('#b-play').hidden = !on;
-    this.talk = []; this.photo = null; this.game = ''; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
+    this.talk = []; this.photo = null; this.game = ''; this.mission = ''; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
     const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
     this.bubble('bao', line + (on ? ' Hold the big button and talk to me!' : ''));
     if (on && Hint.fresh('talk')) Hint.show([{ at: '#b-talk', hold: 1600, label: 'Hold & talk' }], { key: 'talk', wait: 1500 });
@@ -1516,7 +1516,7 @@ const Buddy = {
     $('#bao-log').append(row); $('#bao-log').scrollTop = 1e6;
   },
   // Games with Bao: each one is a few short turns with tap-answers, then Bao sends her back to the real world.
-  GAMES: [['🐾 Guess my animal', 'riddle', "Let's play Guess my animal!"], ['🕵️ I spy', 'ispy', "Let's play I spy!"], ['📖 Make a story', 'story', "Let's make a story together!"], ['🤪 This or that', 'rather', "Let's play This or that!"]],
+  GAMES: [['🐾 Guess my animal', 'riddle', "Let's play Guess my animal!"], ['🕵️ I spy', 'ispy', "Let's play I spy!"], ['📖 Make a story', 'story', "Let's make a story together!"], ['🤪 This or that', 'rather', "Let's play This or that!"], ['📸 Photo hunt', 'explore', "Let's play Photo hunt! What can I find around me?"]],
   play() {
     if (this.busy) return;
     if (!navigator.onLine) { const t = "I need internet to play games. Want a fun fact instead?"; this.bubble('bao', t); return this.speak(t); }
@@ -1541,7 +1541,8 @@ const Buddy = {
       } catch (_) { const t = "Hmm, I couldn't open that photo. Can you try another one?"; this.bubble('bao', t); return this.speak(t); }
       const p = this.bubble('me photo', ''), pic = new Image(); pic.src = this.photo; pic.alt = 'My photo'; p.append(pic);
       pic.onload = () => { $('#bao-log').scrollTop = 1e6; };
-      this.ask('What is this in my photo? Tell me about it!', true);
+      const m = this.mission; this.mission = '';
+      this.ask(m ? `Look what I found! Is this ${m}?` : 'What is this in my photo? Tell me about it!', true);
     };
     inp.click();
   },
@@ -1623,7 +1624,10 @@ const Buddy = {
     if (this.open) {
       this.speak(answer);
       if (extra.cheer) { this.pose('cheer'); confetti(); Sound.play('cheer'); }
-      if (Array.isArray(extra.choices)) this.picks(extra.choices.map(c => [c, c]), c => this.ask(c));
+      // An explorer mission from Bao: one big camera button, so finding the thing and showing him is a single tap.
+      this.mission = typeof extra.mission === 'string' ? extra.mission : '';
+      if (this.mission) { this.picks([['📷 I found ' + this.mission + '!', 1], ['Another one, please', 0]], v => v ? this.snap('#cam-input') : (this.mission = '', this.ask("I can't find it. Can I have another mission?"))); const cam = $('#bao-log .bao-picks .btn'); cam.classList.remove('ghost'); cam.classList.add('orange'); }
+      else if (Array.isArray(extra.choices)) this.picks(extra.choices.map(c => [c, c]), c => this.ask(c));
     }
     const log = (await DB.kget('bao-log')) || [];
     log.push({ t:Date.now(), me:(this.photo && shown ? '📷 ' : '') + text, bao:answer }); await DB.kset('bao-log', log.slice(-300));

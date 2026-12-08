@@ -1063,3 +1063,4 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 #bao-face.waiting::after{content:'💭';position:absolute;right:-4%;top:-12%;font-size:46px;line-height:1;animation:think-puff 1.6s ease-in-out infinite}
 @keyframes think-puff{0%,100%{transform:scale(.8) translateY(4px);opacity:.6}50%{transform:scale(1.15) translateY(-6px);opacity:1}}
 @media (prefers-reduced-motion:reduce){.paws i,#bao-face.waiting,#bao-face.waiting::after{animation:none}}
+.bao-picks .btn.orange{border-color:#b35f10;font-size:24px}
