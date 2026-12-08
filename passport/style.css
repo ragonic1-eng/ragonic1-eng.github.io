@@ -1047,3 +1047,8 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 #lv-pill b{font-size:32px;line-height:1}
 @keyframes lv-pop{from{transform:translateX(-50%) scale(.6)}}
 @media (max-width:600px){#lv-pill{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));font-size:19px}}
+
+/* Bao's tap-answers and game picker */
+.bao-picks{display:flex;flex-wrap:wrap;gap:10px;align-self:flex-start;max-width:100%;animation:lv-pop2 .3s var(--out)}
+.bao-picks .btn{min-height:60px;font-size:22px;padding:0 20px;border:3px solid var(--teal);text-align:left}
+@keyframes lv-pop2{from{transform:scale(.8);opacity:0}}
