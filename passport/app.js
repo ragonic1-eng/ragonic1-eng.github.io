@@ -217,7 +217,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 /* =========================================================== router */
 // Talks per day on this iPad: 300 unless a grown-up set another number (the old defaults, 40 and 100, count as unset).
 const baoLimitOf = v => !v || v === 40 || v === 100 ? 300 : v;
-const APP_V = 'v42';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v43';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1529,8 +1529,10 @@ const Buddy = {
     const on = await this.chatReady();
     $('#b-talk').hidden = $('#b-snap').hidden = $('#b-pic').hidden = $('#b-play').hidden = !on;
     $('#b-fact').hidden = $('#b-word').hidden = on;   // with Bao's chat on, these two live in 🎲 Play
-    this.talk = []; this.photo = null; this.game = ''; this.mission = ''; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
-    const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
+    this.talk = (await DB.kget('bao-talk-' + taipeiDate())) || [];   // today's chat, so Bao remembers what she said earlier
+    this.photo = null; this.game = ''; this.mission = ''; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
+    let line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
+    if (!first && await this.drinkDue(true)) line += ' Explorer tip: have a big sip of water!';
     this.bubble('bao', line + (on ? ' Hold the big button and talk to me!' : ''));
     if (on && Hint.fresh('talk')) Hint.show([{ at: '#b-talk', hold: 1600, label: 'Hold & talk' }], { key: 'talk', wait: 1500 });
     this.speak(line);   // first speech inside a tap also unlocks the iPad's voice for later replies
@@ -1587,12 +1589,12 @@ const Buddy = {
     $('#bao-log').append(row); $('#bao-log').scrollTop = 1e6;
   },
   // Games with Bao: each one is a few short turns with tap-answers, then Bao sends her back to the real world.
-  GAMES: [['🐾 Guess my animal', 'riddle', "Let's play Guess my animal!"], ['🕵️ I spy', 'ispy', "Let's play I spy!"], ['📖 Make a story', 'story', "Let's make a story together!"], ['🤪 This or that', 'rather', "Let's play This or that!"], ['📸 Photo hunt', 'explore', "Let's play Photo hunt! What can I find around me?"]],
+  GAMES: [['🐾 Guess my animal', 'riddle', "Let's play Guess my animal!"], ['🐻 Bao guesses', 'guess', "Let's play Bao guesses! I'm thinking of an animal. Can you guess it?"], ['🕵️ I spy', 'ispy', "Let's play I spy!"], ['📖 Make a story', 'story', "Let's make a story together!"], ['🤪 This or that', 'rather', "Let's play This or that!"], ['📸 Photo hunt', 'explore', "Let's play Photo hunt! What can I find around me?"]],
   play() {
     if (this.busy) return;
     const online = navigator.onLine, t = online ? 'Yay! What shall we play?' : 'No internet for games, but I know fun facts and Chinese words!';
     this.bubble('bao', t); this.speak(t); this.pose('cheer');
-    const games = online ? this.GAMES.map(g => [g[0], () => { this.game = g[1]; this.photo = null; this.talk = []; this.ask(g[2]); }]) : [];
+    const games = online ? this.GAMES.map(g => [g[0], () => { this.game = g[1]; this.photo = null; this.ask(g[2]); }]) : [];
     this.picks([...games, ['📚 Fun fact', () => this.fact()], ['🀄 Chinese word', () => this.word()]], fn => fn());
   },
   // Show Bao a photo: he says what it is in simple words, with a fun fact and something to spot. Follow-up questions
@@ -1694,15 +1696,16 @@ const Buddy = {
     if (used >= limit) { this.busy = false; const t = "I'm sleepy from all our chatting! Let's draw something, and talk again tomorrow."; this.bubble('bao', t); this.speak(t); return this.pose('sleepy'); }
     this.talk.push({ role:'user', text });
     const wait = this.bubble('bao thinking', '…'), ready = this.waiting(wait, this.photo && shown); this.pose('think');
-    let answer, extra = {};
+    let answer, extra = {}, ctxDrink = false;
     try {
-      const [cfg, room, ctx] = await Promise.all([this.server(), DB.kget('bao-room'), this.context()]);
+      const [cfg, room, ctx] = await Promise.all([this.server(), DB.kget('bao-room'), this.context()]); ctxDrink = ctx.drink;
       const r = await fetch(cfg.url, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:cfg.key }, referrerPolicy:'no-referrer', signal:AbortSignal.timeout(45000),
         body:JSON.stringify({ roomId:room.id, roomKey:room.key, messages:this.talk, context:ctx, ...(this.photo ? { image:this.photo } : {}) }) });
       const data = await r.json().catch(() => ({}));
       answer = data.text || data.error || 'Hmm, I missed that. Can you say it again?';
       if (data.text) {
-        this.talk.push({ role:'assistant', text:data.text }); await DB.kset(key, used + 1); extra = data;
+        this.talk.push({ role:'assistant', text:data.text }); this.talk = this.talk.slice(-30); await DB.kset(key, used + 1); extra = data;
+        await DB.kset('bao-talk-' + taipeiDate(), this.talk); if (ctxDrink) await DB.kset('bao-drink-at', Date.now());
         // Happy things she told Bao (a favourite animal, the best part of the day) stay on this iPad, so Bao can bring them up later.
         if (typeof data.remember === 'string' && data.remember) { const likes = ((await DB.kget('bao-likes')) || []).filter(l => l !== data.remember); likes.push(data.remember); await DB.kset('bao-likes', likes.slice(-10)); }
       }
@@ -1726,11 +1729,17 @@ const Buddy = {
     if (!this._cfg) this._cfg = fetch('../config.json', { cache:'no-cache' }).then(r => r.json()).then(c => ({ url:String(c.supabaseUrl).replace(/\/$/, '') + '/functions/v1/bao-chat', key:c.supabaseKey }));
     return this._cfg.catch(e => { this._cfg = null; throw e; });
   },
+  // On trip days Bao reminds her to drink water at most every 30 minutes (mark: the reminder is said now, without the server).
+  async drinkDue(mark) {
+    if (!taipeiToday() || Date.now() - ((await DB.kget('bao-drink-at')) || 0) < 30 * 60e3) return false;
+    if (mark) await DB.kset('bao-drink-at', Date.now());
+    return true;
+  },
   async context() {
     const today = taipeiToday(), items = today ? await DB.byDay(today) : [];
     const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Taipei', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date());
     const w = Where.now();   // only a place name from the trip plan leaves the iPad, never coordinates
-    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how }, heading:Live.heading(), game:this.game || '', likes:(await DB.kget('bao-likes')) || [],
+    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how }, heading:Live.heading(), game:this.game || '', likes:(await DB.kget('bao-likes')) || [], drink:await this.drinkDue(),
       made:{ drawings:items.filter(i => i.type === 'drawing').length, stamps:items.filter(i => i.type === 'stamp').length,
         bingo:today ? ((await DB.kget('bingo-' + today)) || []).filter(Boolean).length : 0, journal:items.some(i => i.type === 'journal') },
       days:DAYS.map(d => ({ date:d.date, title:d.title, places:d.places })) };
