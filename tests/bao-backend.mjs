@@ -122,7 +122,8 @@ test('notes for the app are taken out of the spoken words', () => {
   const a = parseAnswer('Ooh, it has **stripes**! Is it big or small?\n[[choices: Big | Small <b> | Tiny one | Extra]]\n[[cheer]] [[remember: loves capybaras]]');
   assert.equal(a.text, 'Ooh, it has stripes! Is it big or small?'); assert.deepEqual(a.choices, ['Big', 'Small b', 'Tiny one']);
   assert.equal(a.cheer, true); assert.equal(a.remember, 'loves capybaras');
-  assert.deepEqual(parseAnswer('Hi! [[choices: only one]] [[remember: room 207]]'), { text: 'Hi!', choices: [], cheer: false, remember: '' });
+  assert.deepEqual(parseAnswer('Hi! [[choices: only one]] [[remember: room 207]]'), { text: 'Hi!', choices: [], cheer: false, remember: '', mission: '' });
+  assert.deepEqual(parseAnswer('Explorer mission! Find a duck! [[mission: a <b>duck</b>]] [[choices: Yes | No]]'), { text: 'Explorer mission! Find a duck!', choices: [], cheer: false, remember: '', mission: 'a bduckb' });
 });
 test('game and likes reach the model only when they are clean', async () => {
   const c = cleanContext({ game: 'riddle', likes: ['capybaras <3', 12, 'x'.repeat(200)] });
@@ -130,6 +131,7 @@ test('game and likes reach the model only when they are clean', async () => {
   assert.equal(cleanContext({ game: 'poker' }).game, '');
   const { calls, handler } = setup({ gpt: [200, { choices: [{ finish_reason: 'stop', message: { content: 'Is it a sheep? [[choices: Yes | No]]' } }] }] });
   const data = await (await handler(post({ ...talk, context: { ...talk.context, game: 'riddle' } }))).json();
-  assert.deepEqual(data, { text: 'Is it a sheep?', choices: ['Yes', 'No'], cheer: false, remember: '' });
+  assert.deepEqual(data, { text: 'Is it a sheep?', choices: ['Yes', 'No'], cheer: false, remember: '', mission: '' });
+  assert.equal(cleanContext({ game: 'explore' }).game, 'explore');
   assert.match(calls[1].body.messages[0].content, /"game":"riddle"/);
 });
