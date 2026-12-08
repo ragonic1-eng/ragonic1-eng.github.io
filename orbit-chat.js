@@ -43,7 +43,7 @@
  // --- What Orbit is told about the trip: times, titles, places and known map points. Never the trip key. ---
  function tripSummary(){
   let geo={};try{geo=JSON.parse(localStorage.getItem(GEO)||'{}')||{}}catch{}
-  return {today:new Date().toISOString().slice(0,10),selectedDay:typeof day==='number'?day:0,days:state.days.map(d=>{let t=d.start;return {date:d.date,name:d.name,region:d.region,cards:d.cards.map(c=>{
+  return {today:new Date().toISOString().slice(0,10),selectedDay:typeof day==='number'?day:0,days:state.days.map(d=>{let t=d.start;return {date:d.date,name:d.name,region:d.region,...(typeof Weather!=='undefined'&&Weather.forDay(state.days.indexOf(d))?{weather:Weather.forDay(state.days.indexOf(d))}:{}),cards:d.cards.map(c=>{
    const start=t;t+=c.duration;const card={id:c.id,title:c.title,start:clock(start),end:clock(t),category:c.category,notes:c.notes||''};
    const p=c.place;if(p){const known=Number.isFinite(p.lat)?p:geo[[p.nameZh||p.name,p.address].join('|')];card.place={name:p.nameZh&&p.nameZh!==p.name?p.name+' ('+p.nameZh+')':p.name,address:p.address||'',...(Number.isFinite(known?.lat)&&Number.isFinite(known?.lon)?{lat:known.lat,lon:known.lon}:{})}}
    return card})}})};
