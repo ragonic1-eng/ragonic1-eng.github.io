@@ -972,3 +972,55 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 .ph-acts>.btn{font-size:20px;padding:16px}
 @media (orientation:landscape) and (max-height:500px){.ph-card{flex-direction:row;width:min(820px,100%)}.ph-card>img{max-height:80vh;width:55%}.ph-acts{flex:1;justify-content:center}}
 .cam-tabs[hidden],.cam-row[hidden]{display:none!important}
+
+/* =========================================================== LIVE TRIP MAP (live.js) */
+.map-live{display:block;margin:0 auto 14px;font-size:20px}
+.lv-wrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:18px;align-items:start}
+.lv-mapcol{position:relative}
+.lv-map{position:relative;height:calc(100vh - 150px);min-height:420px;border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow);background:#dfeee0;border:6px solid var(--paper);display:grid;place-items:center}
+.lv-map.leaflet-container{display:block;font-family:var(--body)}
+.lv-tools{position:absolute;left:14px;top:14px;z-index:500;display:flex;gap:8px}
+.lv-side{display:flex;flex-direction:column;gap:12px}
+.lv-card{background:#fff3d6;border-radius:var(--r);padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.lv-top{display:flex;gap:12px;align-items:center}
+.lv-top .bao-fig{width:84px;height:84px;flex:none;cursor:pointer}
+.lv-now{font:700 23px/1.25 var(--display)}
+.lv-sub{font:600 18px/1.3 var(--display);color:var(--ink2);margin-top:4px}
+.lv-bar{display:flex;align-items:center;gap:10px;font-size:30px}
+.lv-track{position:relative;flex:1;height:22px;border-radius:99px;background:var(--paper);box-shadow:inset 0 2px 4px rgba(43,35,64,.18)}
+.lv-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#f2b632,#e5533d);transition:width 1s var(--out)}
+.lv-car{position:absolute;top:-22px;font-size:40px;line-height:1;transform:scaleX(-1);transition:left 1s var(--out)}
+.lv-ask{font-size:21px;width:100%}
+.lv-how{color:var(--ink2);font-size:15px;text-align:center}
+.lv-h{font:700 20px var(--display);margin:4px 4px 0}
+.lv-stops{display:flex;flex-direction:column;gap:8px}
+.lv-stop{display:flex;gap:12px;align-items:center;text-align:left;padding:8px 12px;border-radius:18px;background:var(--paper);box-shadow:0 3px 0 rgba(43,35,64,.12);transition:transform .15s var(--out)}
+.lv-stop:active{transform:scale(.97)}
+.lv-stop .e{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:#fff;border:4px solid #4f9fd6}
+.lv-stop b{display:block;font:700 18px/1.2 var(--display)}
+.lv-stop small{display:block;font:600 15px var(--display);color:var(--ink2);margin-top:2px}
+.lv-stop.done{opacity:.6}
+.lv-stop.done .e{border-color:#9aa0a6}
+.lv-stop.next{outline:4px solid #e5533d;outline-offset:-4px}
+.lv-stop.next .e{border-color:#e5533d;animation:pulse-ring 1.8s ease-in-out infinite;--c:#e5533d}
+.lv-stop.here .e{border-color:#4f9a4f;--c:#4f9a4f;animation:pulse-ring 1.8s ease-in-out infinite}
+.lv-pin{display:grid;place-items:center;border-radius:50%;background:#fff;border:4px solid #4f9fd6;box-shadow:0 4px 10px rgba(0,0,0,.25);font-size:26px;position:relative}
+.lv-pin span{line-height:1}
+.lv-pin i{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;background:#4f9a4f;color:#fff;font:700 13px/22px var(--display);font-style:normal;text-align:center}
+.lv-pin.done{opacity:.65;border-color:#9aa0a6}
+.lv-pin.here{border-color:#4f9a4f}
+.lv-pin.next{border-color:#e5533d;animation:lv-bounce 1.4s ease-in-out infinite}
+@keyframes lv-bounce{50%{transform:translateY(-8px)}}
+.lv-bao img{width:72px;height:72px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
+.lv-bao b{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);font-size:24px}
+@media (max-width:1000px),(orientation:portrait){
+  .lv-wrap{grid-template-columns:1fr}
+  .lv-map{height:52vh;min-height:300px}
+}
+@media (orientation:landscape) and (max-height:520px){
+  .lv-wrap{grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr)}
+  .lv-map{height:calc(100vh - 110px);min-height:240px}
+  .lv-now{font-size:19px}.lv-sub{font-size:16px}.lv-top .bao-fig{width:60px;height:60px}
+}
+@media (prefers-reduced-motion:reduce){.lv-pin.next,.lv-stop .e{animation:none!important}}
+.lv-bar[hidden]{display:none}

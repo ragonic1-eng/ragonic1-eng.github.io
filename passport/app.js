@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v26';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v27';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -261,7 +261,7 @@ routes[''] = async () => {
     </div>
     <div id="h-fam"></div>
     <h2 class="h-play">Play &amp; learn</h2>
-    <div class="h-tiles">${[['#/camera', ICON('camera'), 'Fun Camera', '#f28c28'], ['#/stickers', ICON('star'), 'My Sticker Book', '#8e5aa8'], ['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
+    <div class="h-tiles">${[['#/live', ICON('taxi'), 'Live Trip Map', '#4f9fd6'], ['#/camera', ICON('camera'), 'Fun Camera', '#f28c28'], ['#/stickers', ICON('star'), 'My Sticker Book', '#8e5aa8'], ['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
       ['#/book', ICON('passport'), 'My Memory Book', '#e5533d'], ['#/rewards', ICON('present'), 'Treasure Chest', '#e0a21c']]
       .map(([to, pic, t, c]) => `<button class="h-tile" style="--c:${c}" data-go="${to}"><img src="${pic}" alt=""><b>${t}</b></button>`).join('')}</div>
     <div class="days">${DAYS.map((d, i) => {
@@ -1372,6 +1372,7 @@ const SCREEN_LINES = {
   journal: () => 'How was your day? Pick a face, then tell me the best thing!',
   book: () => 'This is your memory book. Look at all the fun we had!',
   map: () => MapView.nowLine() + ' Tap a place and I will hop there!',
+  live: () => { const [a, b] = Live.lines(Live.trip && Live.status()); return `${a} ${b}`.replace(/📺|🎉|🌙|✈️/g, '').trim(); },
   learn: () => "This is my book about Taiwan! Tap a picture and I'll read it to you.",
   guard: () => 'Keep the zombies away from our snack stall! A new world opens every day of our trip.',
 };
@@ -1570,7 +1571,7 @@ const Buddy = {
     const today = taipeiToday(), items = today ? await DB.byDay(today) : [];
     const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Taipei', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date());
     const w = Where.now();   // only a place name from the trip plan leaves the iPad, never coordinates
-    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how },
+    return { name:(await DB.kget('name')) || KID, today, time, screen:this.screen || 'home', where:{ place:Where.label(w), how:w.how }, heading:Live.heading(),
       made:{ drawings:items.filter(i => i.type === 'drawing').length, stamps:items.filter(i => i.type === 'stamp').length,
         bingo:today ? ((await DB.kget('bingo-' + today)) || []).filter(Boolean).length : 0, journal:items.some(i => i.type === 'journal') },
       days:DAYS.map(d => ({ date:d.date, title:d.title, places:d.places })) };
@@ -1619,7 +1620,7 @@ const Where = {
     this.watching = navigator.geolocation.watchPosition(p => this.got(p), () => {}, { enableHighAccuracy:false, maximumAge:120000, timeout:60000 });
   },
   stop() { if (this.watching != null) navigator.geolocation.clearWatch(this.watching); this.watching = null; },
-  got(p) { this.fix = { lat:p.coords.latitude, lng:p.coords.longitude, t:Date.now() }; this.react(); if (MapView.on) MapView.place(false); },   // kept in memory only
+  got(p) { this.fix = { lat:p.coords.latitude, lng:p.coords.longitude, t:Date.now() }; this.react(); if (MapView.on) MapView.place(false); if (Live.on) Live.tick(); },   // kept in memory only
   // Bao cheers on reaching a new place (once per place per day) and suggests bingo when the car sets off (at most every 2 hours).
   async react() {
     const w = this.now(); if (w.how !== 'gps' || this.last === w.id) return; this.last = w.id;
@@ -1705,6 +1706,7 @@ const MapView = {
 
 routes.map = async n => {
   app.innerHTML = `<div class="screen map-screen">${bar("Bao's Map", 'Where are we? Tap a place or a day')}
+    <button class="btn teal map-live" data-go="#/live">🚗 Live Trip Map: follow Bao today</button>
     <div class="map-wrap"><div class="map-col"><div class="map-box" id="mapbox"><p class="map-wait">Unfolding the map…</p></div><div class="map-card" id="mapcard"></div></div>
     <aside class="road-col" id="roadcol">${await MapView.road()}</aside></div></div>`;
   try { $('#mapbox').innerHTML = await MapView.load(); }

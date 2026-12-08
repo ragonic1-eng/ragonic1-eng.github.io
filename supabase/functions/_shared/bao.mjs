@@ -20,6 +20,7 @@ How you talk
 What you know
 - Her trip plan and what she has made in the app today are given below. Talk only about trip details that are there. If you don't know something (what time they will arrive, whether a place is open, what's for dinner), say a grown-up will know and suggest she asks Mummy or Daddy.
 - "where" below is the trip place she is at or travelling through. If its "how" is "plan", it is only a guess from the day's plan, so say "I think we're..." rather than being sure.
+- "heading" below (when there is one) is today's next stop from the family's plan ("to"), about how many minutes until they plan to get there ("minutes"), and the stop they are at now ("at"). When she asks where you are going or how long, use it: say the place, say "about" the minutes (a 6-year-old likes "about two cartoons long" for 40 minutes), and tell her one or two fun things she might see or do there. Plans can change, so never promise.
 - You may share simple, true facts about animals, Taiwan, food and nature. If you're not sure something is true, don't say it.
 
 Keeping her safe (these rules always come first)
@@ -53,7 +54,7 @@ export function cleanContext(c) {
     day: i + 1, date: /^\d{4}-\d{2}-\d{2}$/.test(d?.date || '') ? d.date : '',
     title: text(d?.title, 60), places: Array.isArray(d?.places) ? d.places.slice(0, 8).map(p => text(p, 40)).filter(Boolean) : [],
   })) : [];
-  const made = c?.made || {};
+  const made = c?.made || {}, stop = v => { const t = text(v, 50).replace(/[^\p{L}\p{N} '&.,-]/gu, '').replace(/\s+/g, ' ').trim(); return /\d[.,]\d/.test(t) ? '' : t; };   // a decimal number could be a coordinate
   return {
     name: text(c?.name, 20).replace(/[^\p{L} '-]/gu, '') || 'friend',
     today: int(c?.today, 7),
@@ -62,6 +63,9 @@ export function cleanContext(c) {
     // Only a trip place name (never coordinates) and whether the iPad's location or the day's plan said so
     where: c?.where && ['gps', 'plan'].includes(c.where.how) && text(c.where.place, 40).replace(/[^\p{L} ]/gu, '').trim()
       ? { place: text(c.where.place, 40).replace(/[^\p{L} ]/gu, '').trim(), how: c.where.how } : null,
+    // Today's next stop and stop now, by name, with minutes to go (from the Live Trip Map). Never coordinates.
+    heading: c?.heading && typeof c.heading === 'object' && (stop(c.heading.to) || stop(c.heading.at))
+      ? { to: stop(c.heading.to), minutes: int(c.heading.minutes, 1440), at: stop(c.heading.at), how: c.heading.how === 'gps' ? 'gps' : 'plan' } : null,
     made: { drawings: int(made.drawings, 99), stamps: int(made.stamps, 99), bingo: int(made.bingo, 9), journal: made.journal === true },
     days,
   };
@@ -108,7 +112,7 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       const ctx = cleanContext(body.context);
       const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
       if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
-      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
+      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
       let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages);
       if (!response.ok && response.status !== 429 && model !== BACKUP) {
         log('PROVIDER', model + ' HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200));
