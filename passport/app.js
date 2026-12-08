@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v33';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v34';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);

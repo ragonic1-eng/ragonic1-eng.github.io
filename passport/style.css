@@ -1009,7 +1009,8 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 .lv-pin i{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;background:#4f9a4f;color:#fff;font:700 13px/22px var(--display);font-style:normal;text-align:center}
 .lv-pin.done{opacity:.65;border-color:#9aa0a6}
 .lv-pin.here{border-color:#4f9a4f}
-.lv-pin.next{border-color:#e5533d;animation:lv-bounce 1.4s ease-in-out infinite}
+.lv-pin.next{border-color:#e5533d}
+.lv-pin.next span{display:block;animation:lv-bounce 1.4s ease-in-out infinite}   /* bounce the emoji, never the pin: the map positions the pin with transform */
 @keyframes lv-bounce{50%{transform:translateY(-8px)}}
 .lv-bao img{width:72px;height:72px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
 .lv-bao b{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);font-size:24px}
@@ -1022,7 +1023,7 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
   .lv-map{height:calc(100vh - 110px);min-height:240px}
   .lv-now{font-size:19px}.lv-sub{font-size:16px}.lv-top .bao-fig{width:60px;height:60px}
 }
-@media (prefers-reduced-motion:reduce){.lv-pin.next,.lv-stop .e{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.lv-pin.next span,.lv-stop .e{animation:none!important}}
 .lv-bar[hidden]{display:none}
 
 /* Bao's photo explainer */
