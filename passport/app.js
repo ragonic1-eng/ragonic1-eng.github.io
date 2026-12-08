@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v39';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v40';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -290,6 +290,26 @@ routes[''] = async () => {
     $$('.fam', box).forEach(b => b.onclick = () => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); Sound.play('pop'); });
   });
 };
+/* =========================================================== SCREEN AWAKE
+   The iPad's auto-lock turned the screen off in the middle of Bao talking. While she is using the app (any tap in the
+   last 5 minutes), while Bao is thinking and while he is talking, the app asks the iPad to keep the screen on.
+   After 5 quiet minutes it lets the iPad lock as usual, so the battery isn't drained. */
+const Awake = {
+  lock: null, until: 0, QUIET: 5 * 60e3,
+  async keep(ms = this.QUIET) {
+    this.until = Math.max(this.until, Date.now() + ms);
+    clearTimeout(this._t); this._t = setTimeout(() => this.check(), Math.max(1000, this.until - Date.now()));
+    if (this.lock || document.hidden || !('wakeLock' in navigator)) return;
+    try { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => { this.lock = null; }); } catch (_) { this.lock = null; }
+  },
+  check() {
+    if (Date.now() < this.until || Buddy.busy || ('speechSynthesis' in window && speechSynthesis.speaking)) return this.keep(30e3);
+    if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; }
+  },
+};
+document.addEventListener('pointerdown', () => Awake.keep(), true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() < Awake.until) Awake.keep(0); });   // the iPad drops the lock when the app is hidden
+
 /* =========================================================== FULL SCREEN
    The browser bars go away, so she can't tap out into Safari by mistake. Browsers only allow full screen after a tap,
    so "auto" means: the first tap anywhere turns it on. The ⛶ button on the home screen switches it off (and it then
@@ -1523,7 +1543,7 @@ const Buddy = {
   pose(p) { const f = $('#bao-face'); if (f) { f.dataset.pose = p; f.querySelector('.pose').src = BAO(p); } },
   // Bao's mouth moves while the iPad speaks. A newer line cancels the older one, so only the newest may stop the mouth.
   speak(text, fig = $('#bao-face')) {
-    this.last = text; const tok = this._tok = (this._tok || 0) + 1;
+    this.last = text; const tok = this._tok = (this._tok || 0) + 1; Awake.keep(60e3 + text.length * 120);
     if (fig && fig.id === 'bao-face' && fig.dataset.pose === 'sleepy') this.pose('wave');
     fig && fig.classList.add('talking');
     const stop = () => { if (tok === this._tok) $$('.bao-fig.talking').forEach(f => f.classList.remove('talking')); };
