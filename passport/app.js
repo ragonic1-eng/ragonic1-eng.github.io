@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v32';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v33';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1625,7 +1625,7 @@ const Buddy = {
       this.speak(answer);
       if (extra.cheer) { this.pose('cheer'); confetti(); Sound.play('cheer'); }
       // An explorer mission from Bao: one big camera button, so finding the thing and showing him is a single tap.
-      this.mission = typeof extra.mission === 'string' ? extra.mission : '';
+      this.mission = typeof extra.mission === 'string' && extra.mission ? extra.mission : (/explorer mission/i.test(extra.text || '') ? 'it' : '');   // 'it': Bao gave a mission but forgot its note
       if (this.mission) { this.picks([['📷 I found ' + this.mission + '!', 1], ['Another one, please', 0]], v => v ? this.snap('#cam-input') : (this.mission = '', this.ask("I can't find it. Can I have another mission?"))); const cam = $('#bao-log .bao-picks .btn'); cam.classList.remove('ghost'); cam.classList.add('orange'); }
       else if (Array.isArray(extra.choices)) this.picks(extra.choices.map(c => [c, c]), c => this.ask(c));
     }
