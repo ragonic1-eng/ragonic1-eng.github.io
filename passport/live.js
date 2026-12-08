@@ -150,7 +150,7 @@ const Live = {
   },
   paint(st) {
     const [big, small] = this.lines(st);
-    $('#lv-now').textContent = big; $('#lv-sub').textContent = small;
+    $('#lv-now').textContent = big; $('#lv-sub').textContent = this.countdown(st) ? String(small).replace(/^About[^.]*\.\s*/, '') : small;
     const bar = $('#lv-bar'); bar.hidden = !st || st.phase !== 'going';
     if (st && st.phase === 'going') {
       $('#lv-fill').style.width = (st.progress * 100).toFixed(1) + '%'; $('#lv-car').style.left = `calc(${(st.progress * 100).toFixed(1)}% - 26px)`;

@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v34';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v35';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -259,11 +259,13 @@ routes[''] = async () => {
       ${Sound.buttons()}
       <div class="cloud" id="cloud-chip"></div>
     </div>
+    ${dayOf(today) ? `<button class="h-today" style="--c:${dayOf(today).c}" data-go="#/day/${today}"><span class="h-today-pic">${dayPic(dayOf(today))}</span><span class="h-today-t"><small>Today · Day ${today}</small><b>${esc(dayOf(today).title)}</b></span><span class="h-today-go">▶</span></button>` : ''}
     <div id="h-fam"></div>
     <h2 class="h-play">Play &amp; learn</h2>
     <div class="h-tiles">${[['#/live', ICON('taxi'), 'Live Trip Map', '#4f9fd6'], ['#/camera', ICON('camera'), 'Fun Camera', '#f28c28'], ['#/stickers', ICON('star'), 'My Sticker Book', '#8e5aa8'], ['#/guard', ICON('lantern'), 'Zombie Guard', '#3d3563'], ['#/learn', BAO('think'), "Bao's Book", '#1f8a8a'], ['#/match', ICON('star'), 'Memory Game', '#d9577f'],
       ['#/book', ICON('passport'), 'My Memory Book', '#e5533d'], ['#/rewards', ICON('present'), 'Treasure Chest', '#e0a21c']]
       .map(([to, pic, t, c]) => `<button class="h-tile" style="--c:${c}" data-go="${to}"><img src="${pic}" alt=""><b>${t}</b></button>`).join('')}</div>
+    <h2 class="h-play">All my days</h2>
     <div class="days">${DAYS.map((d, i) => {
       const cnt = items.filter(x => x.day === d.n).length;
       return `<button class="day-card ${today === d.n ? 'today' : ''}" style="--c:${d.c};--tilt:${[-1.2, .9, -.6, 1.3, -1, .7, -.8][i]}deg" data-go="#/day/${d.n}">
@@ -1428,7 +1430,7 @@ const Buddy = {
       <form class="bao-type" id="bao-type" hidden><input id="bao-input" autocomplete="off" enterkeyhint="send" placeholder="Type, or tap 🎤 on the keyboard"><button class="btn small teal">Send</button></form>
       <div class="bao-btns">
         <button class="btn teal big-talk" id="b-talk" data-quiet aria-label="Hold to talk to Bao"><span class="ring"></span><span class="mic">🎤</span><span class="lbl">Hold to talk to Bao</span><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
-        <button class="btn orange b-snap" id="b-snap" hidden>📷 What's this? Show Bao!</button>
+        <button class="btn orange b-snap" id="b-snap" hidden>📷 Show Bao</button>
         <button class="btn ghost b-pic" id="b-pic" hidden aria-label="Show Bao a photo from my photos">🖼️</button>
         <button class="btn teal" id="b-play" hidden>🎲 Play</button>
         <button class="btn" id="b-fact">📚 Fun fact</button>
@@ -1458,6 +1460,7 @@ const Buddy = {
     this.open = true; s.hidden = false; document.body.classList.add('bao-open');
     const on = await this.chatReady();
     $('#b-talk').hidden = $('#b-snap').hidden = $('#b-pic').hidden = $('#b-play').hidden = !on;
+    $('#b-fact').hidden = $('#b-word').hidden = on;   // with Bao's chat on, these two live in 🎲 Play
     this.talk = []; this.photo = null; this.game = ''; this.mission = ''; $('#bao-log').innerHTML = ''; $('#bao-type').hidden = true; this.pose('wave');
     const line = first || (SCREEN_LINES[this.screen] || SCREEN_LINES[''])(this.day || taipeiToday());
     this.bubble('bao', line + (on ? ' Hold the big button and talk to me!' : ''));
@@ -1519,9 +1522,10 @@ const Buddy = {
   GAMES: [['🐾 Guess my animal', 'riddle', "Let's play Guess my animal!"], ['🕵️ I spy', 'ispy', "Let's play I spy!"], ['📖 Make a story', 'story', "Let's make a story together!"], ['🤪 This or that', 'rather', "Let's play This or that!"], ['📸 Photo hunt', 'explore', "Let's play Photo hunt! What can I find around me?"]],
   play() {
     if (this.busy) return;
-    if (!navigator.onLine) { const t = "I need internet to play games. Want a fun fact instead?"; this.bubble('bao', t); return this.speak(t); }
-    const t = 'Yay, a game! Which one shall we play?'; this.bubble('bao', t); this.speak(t); this.pose('cheer');
-    this.picks(this.GAMES.map(g => [g[0], g]), g => { this.game = g[1]; this.photo = null; this.talk = []; this.ask(g[2]); });
+    const online = navigator.onLine, t = online ? 'Yay! What shall we play?' : 'No internet for games, but I know fun facts and Chinese words!';
+    this.bubble('bao', t); this.speak(t); this.pose('cheer');
+    const games = online ? this.GAMES.map(g => [g[0], () => { this.game = g[1]; this.photo = null; this.talk = []; this.ask(g[2]); }]) : [];
+    this.picks([...games, ['📚 Fun fact', () => this.fact()], ['🀄 Chinese word', () => this.word()]], fn => fn());
   },
   // Show Bao a photo: he says what it is in simple words, with a fun fact and something to spot. Follow-up questions
   // (hold to talk) are about the same photo until the chat closes. The photo is shrunk and sent once per question,
