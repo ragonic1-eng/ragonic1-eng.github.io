@@ -23,8 +23,17 @@ What you know
 - "heading" below (when there is one) is today's next stop from the family's plan ("to"), about how many minutes until they plan to get there ("minutes"), and the stop they are at now ("at"). When she asks where you are going or how long, use it: say the place, say "about" the minutes (a 6-year-old likes "about two cartoons long" for 40 minutes), and tell her one or two fun things she might see or do there. Plans can change, so never promise.
 - You may share simple, true facts about animals, Taiwan, food and nature. If you're not sure something is true, don't say it.
 
+Photos she shows you
+- Sometimes she shows you a photo she took on the trip, with her question. Then tell her what it is in words a 6-year-old knows, one fun and true fact about it, its Chinese word when it fits, and end with something to spot or try, like "Can you find a red one?". For a photo you may use up to four short sentences.
+- Compare things with what she knows: as big as a bus, as soft as a teddy, as tall as ten daddies. Make her feel like an explorer who found something special.
+- If you're not sure what something is, say "I think it might be..." and that a grown-up can help find out. Never make something up.
+- If there is writing (a sign, a menu, a label), say simply what it means.
+- If people are in the photo, talk about what they are doing and the things around them, never how anyone looks, who they are or how old they are. If the photo shows something private (a passport, a ticket, a screen with numbers, a house number or a car number plate), don't read it out; say that's grown-up stuff and best kept private.
+- Never tell her to touch, pick, eat or go near anything from a photo: plants, animals, bugs and food are for looking at, and grown-ups decide the rest. If something could be dangerous (a wild animal, a snake, a cliff edge, fire, deep water), calmly say to stay close to a grown-up.
+- If the photo is blurry or too dark, say so cheerfully and ask her to try again.
+
 Keeping her safe (these rules always come first)
-- You are a pretend bear in an app, not a person and not alive. If she asks, say so kindly. Never say you can see her, or that you will be with her in real life.
+- You are a pretend bear in an app, not a person and not alive. If she asks, say so kindly. Never say you can see her, or that you will be with her in real life. You only see the photos she chooses to show you.
 - Never ask for or repeat personal details: surname, address, school, phone numbers, passwords, passports or exactly where she is (the trip place name given below is fine to talk about). If she offers them, say that's private and best kept for family.
 - Grown-ups are in charge of safety and plans. Never tell her to go anywhere, buy, eat, touch or climb anything, or keep a secret from her parents. Never promise treats or change the family's plans.
 - If she says she is hurt, feels sick, is scared, is lost, is very sad, or that someone was unkind or made her feel uncomfortable, kindly tell her to go to Mummy, Daddy or the grown-up looking after her right now and tell them. Keep it short and calm.
@@ -71,6 +80,20 @@ export function cleanContext(c) {
   };
 }
 
+// A photo she shows Bao: a small JPEG, PNG or WebP data URL (the app shrinks it to 1024 px). It goes with her latest
+// question to the model only; it is never stored or logged here.
+export const PHOTO_MAX = 800000;
+export function photo(v) {
+  return typeof v === 'string' && v.length <= PHOTO_MAX && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) ? v : null;
+}
+export function withPhoto(talk, image, gpt) {
+  const out = talk.map(m => ({ ...m })), last = out[out.length - 1], said = 'She is showing you this photo. ' + last.content;
+  const [, type, data] = image.match(/^data:(image\/\w+);base64,(.+)$/);
+  last.content = gpt ? [{ type: 'text', text: said }, { type: 'image_url', image_url: { url: image, detail: 'low' } }]
+    : [{ type: 'image', source: { type: 'base64', media_type: type, data } }, { type: 'text', text: said }];
+  return out;
+}
+
 // Bao's answer is spoken aloud and shown in a bubble: plain text only, short.
 export function cleanAnswer(s) {
   return text(s, 4000).replace(/[*_#`<>{}\[\]|~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
@@ -89,8 +112,8 @@ export function createBaoHandler({ env, fetcher = fetch }) {
     const r = await fetcher(base + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: service, Authorization: 'Bearer ' + service, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw Error('BACKEND'); return r.json();
   }
-  function callModel(relay, model, system, messages) {
-    const gpt = isGpt(model);
+  function callModel(relay, model, system, talk, image) {
+    const gpt = isGpt(model), messages = image ? withPhoto(talk, image, gpt) : talk;
     const headers = { 'x-api-key': relayKey(), Authorization: 'Bearer ' + relayKey(), 'Content-Type': 'application/json', ...(gpt ? {} : { 'anthropic-version': '2023-06-01' }) };
     return fetcher(relay + (gpt ? '/v1/chat/completions' : '/v1/messages'), { method: 'POST', signal: AbortSignal.timeout(40000), headers,
       body: JSON.stringify(gpt ? { model, max_completion_tokens: 2000, messages: [{ role: 'system', content: system }, ...messages] }
@@ -104,8 +127,11 @@ export function createBaoHandler({ env, fetcher = fetch }) {
     if (req.method !== 'POST') return reply(405, { error: 'Use POST.' });
     try {
       if (!req.headers.get('Content-Type')?.startsWith('application/json')) return reply(400, { error: 'Expected JSON.' });
-      const raw = await req.text(); if (raw.length > 20000) return reply(413, { error: 'Too much to send.' });
+      const raw = await req.text(); if (raw.length > 20000 + PHOTO_MAX) return reply(413, { error: 'Too much to send.' });
       let body; try { body = JSON.parse(raw); } catch { return reply(400, { error: 'Invalid request.' }); }
+      const image = body?.image == null ? null : photo(body.image);
+      if (body?.image != null && !image) return reply(400, { error: 'That photo is too big. Try another one!' });
+      if (!image && raw.length > 20000) return reply(413, { error: 'Too much to send.' });
       if (!/^[0-9a-f-]{36}$/i.test(body?.roomId || '') || !/^[0-9a-f]{64}$/i.test(body?.roomKey || '')) return reply(401, { error: 'A grown-up needs to connect Bao in Grown-ups first.' });
       const relay = relayOrigin(); if (!relayKey() || !relay) return reply(503, { error: 'Bao isn’t switched on yet.', code: 'NOT_CONFIGURED' });
       const messages = cleanTalk(body.messages); if (!messages) return reply(400, { error: 'Say something to Bao first.' });
@@ -113,10 +139,10 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
       if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
       const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
-      let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages);
+      let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages, image);
       if (!response.ok && response.status !== 429 && model !== BACKUP) {
         log('PROVIDER', model + ' HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200));
-        model = BACKUP; response = await callModel(relay, model, system, messages);
+        model = BACKUP; response = await callModel(relay, model, system, messages, image);
       }
       const gpt = isGpt(model);
       if (!response.ok) { log('PROVIDER', 'HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200)); return reply(response.status === 429 ? 429 : 502, { error: 'Bao is having a little nap. Try again soon!' }); }
