@@ -215,9 +215,9 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-// Talks per day on this iPad: 300 unless a grown-up set another number (the old defaults, 40 and 100, count as unset).
-const baoLimitOf = v => !v || v === 40 || v === 100 ? 300 : v;
-const APP_V = 'v43';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+// Talks per day on this iPad: 600 unless a grown-up set another number (the old defaults, 40, 100 and 300, count as unset).
+const baoLimitOf = v => !v || v === 40 || v === 100 || v === 300 ? 600 : v;
+const APP_V = 'v44';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -2001,7 +2001,7 @@ routes.parent = async () => {
       <p>Status: <b class="status">${baoRoom ? (baoOn ? 'On' : 'Connected, switched off') : 'Not connected'}</b>${baoRoom ? ` · trip ${esc(baoRoom.id.slice(0, 8))}…` : ''} · ${baoToday} talk(s) today.</p>
       <p>Bao answers with ChatGPT (OpenAI) through the family's Orbit server, using the same key as Orbit's chat. The key never comes to this iPad. Each question, the child's first name, the trip outline, the name of the place you're at, any photo she chooses to show Bao, and the happy things Bao remembers (below) go to the AI to get an answer. Photos are shrunk and not kept on the server. Needs internet. Fun facts, Chinese words, the map and Bao's voice work offline.</p>
       <label for="baolink">Paste the family Orbit trip link (once)</label><input type="text" id="baolink" placeholder="${baoRoom ? 'Connected. Paste again only to change it.' : 'https://…#room=…&key=…'}" autocomplete="off">
-      <label for="baolim">Talks per day on this iPad</label><input type="number" id="baolim" min="5" max="500" value="${baoLimit}">
+      <label for="baolim">Talks per day on this iPad</label><input type="number" id="baolim" min="5" max="1000" value="${baoLimit}">
       <div class="row checks"><label><input type="checkbox" id="baoon" ${baoOn ? 'checked' : ''}> Bao can chat</label><label><input type="checkbox" id="baomute" ${baoMute ? 'checked' : ''}> Bao stays quiet (no voice)</label></div>
       <label for="baovoice">Bao's voice on this device</label>
       <div class="row"><select id="baovoice"><option value="">Automatic</option>${Voice.english().map(v => `<option ${localStorage.getItem('bao-voice') === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select><button class="btn small ghost" id="baovtest">🔊 Test</button></div>
@@ -2065,7 +2065,7 @@ routes.parent = async () => {
       if (!m) return toast('That link has no room and key in it. Copy the full Orbit share link.', 3500);
       await DB.kset('bao-room', { id:m[1], key:m[2] });
     }
-    await DB.kset('bao-limit', Math.min(500, Math.max(5, parseInt($('#baolim').value, 10) || 300)));
+    await DB.kset('bao-limit', Math.min(1000, Math.max(5, parseInt($('#baolim').value, 10) || 600)));
     await DB.kset('bao-on', $('#baoon').checked); await DB.kset('bao-mute', $('#baomute').checked); Buddy.mute = $('#baomute').checked;
     toast('Saved'); render();
   };

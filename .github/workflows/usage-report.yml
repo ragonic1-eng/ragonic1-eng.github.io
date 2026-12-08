@@ -38,7 +38,7 @@ jobs:
           for day in sorted({r['day'] for r in bao}, reverse=True) or ['none']:
             total = sum(r['used'] for r in bao if r['day'] == day and r['scope'] == 'bao')
             trips = sorted((r['used'] for r in bao if r['day'] == day and r['scope'] != 'bao'), reverse=True)
-            print(f"::notice title=Bao talks {day} (UTC)::{total} of 400 in total · per trip: {', '.join(f'{n} of 300' for n in trips) or 'none'}")
+            print(f"::notice title=Bao talks {day} (UTC)::{total} of 800 in total · per trip: {', '.join(f'{n} of 600' for n in trips) or 'none'}")
           # Shared trips: counts only (never ids, links or contents — this log is public).
           sql = ("select count(*) as total, count(*) filter (where revision>=10) as edited, count(*) filter (where updated_at>now()-interval '14 days') as recent, "
                  "coalesce(max(revision),0) as most_edits, (select revision from public.orbit_trips order by updated_at desc limit 1) as latest_edits, "

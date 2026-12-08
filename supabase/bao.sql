@@ -1,4 +1,4 @@
--- Deploy after chat.sql. Bao (the Taiwan Passport app's talking bear) allowance: 300 talks per trip and 400 per project each UTC day.
+-- Deploy after chat.sql. Bao (the Taiwan Passport app's talking bear) allowance: 600 talks per trip and 800 per project each UTC day.
 -- Separate from Orbit's chat allowance, so Bao never uses up Orbit's questions. Only the bao-chat edge function (service role) may call this.
 create or replace function public.orbit_claim_bao(p_id uuid,p_key text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,public,extensions as $$
@@ -13,7 +13,7 @@ begin
  perform pg_advisory_xact_lock(716284093);
  select coalesce(max(used),0) into used_global from public.orbit_research_budget where budget_day=today and scope='bao';
  select coalesce(max(used),0) into used_room from public.orbit_research_budget where budget_day=today and scope='bao:'||p_id::text;
- if used_global>=400 or used_room>=300 then return jsonb_build_object('status',429,'error','Bao has talked a lot today and needs a sleep. Let’s talk again tomorrow!'); end if;
+ if used_global>=800 or used_room>=600 then return jsonb_build_object('status',429,'error','Bao has talked a lot today and needs a sleep. Let’s talk again tomorrow!'); end if;
  insert into public.orbit_research_budget values(today,'bao',1),(today,'bao:'||p_id::text,1)
  on conflict(budget_day,scope) do update set used=orbit_research_budget.used+1;
  return jsonb_build_object('ok',true);
