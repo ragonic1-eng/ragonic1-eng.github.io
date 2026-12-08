@@ -88,3 +88,11 @@ test('where: only a trip place name and how it was known, never coordinates', ()
   assert.equal(cleanContext({ where: { place: '25.05,121.53', how: 'gps' } }).where, null);
   assert.equal(cleanContext({}).where, null);
 });
+
+test('heading: next stop names and minutes only, never coordinates', () => {
+  assert.deepEqual(cleanContext({ heading: { to: 'our hotel', minutes: 55, at: '', how: 'gps', lat: 24.06 } }).heading, { to: 'our hotel', minutes: 55, at: '', how: 'gps' });
+  assert.deepEqual(cleanContext({ heading: { to: 'Feeling 18 Bakery <b>', minutes: 9999, at: 'SUHU Café', how: 'wifi' } }).heading, { to: 'Feeling 18 Bakery b', minutes: 0, at: 'SUHU Café', how: 'plan' });
+  assert.equal(cleanContext({ heading: { to: '24.06,121.16', minutes: 5 } }).heading, null);
+  assert.equal(cleanContext({ heading: 'Taipei' }).heading, null);
+  assert.equal(cleanContext({}).heading, null);
+});
