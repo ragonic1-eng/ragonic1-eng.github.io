@@ -1,5 +1,5 @@
 name: Orbit usage today
-# Manual check of today's (UTC) counters behind the daily caps: Google Maps lookups, Orbit chat, research and memory.
+# Manual check of today's (UTC) counters behind the daily caps: Google Maps lookups, Orbit chat, research, memory and Bao.
 on:
   workflow_dispatch:
 permissions:
@@ -29,6 +29,16 @@ jobs:
             used = seen.get(scope, 0)
             level = 'warning' if used >= cap else 'notice'
             print(f"::{level} title={names[scope]}::{used} of {cap} used today (UTC){' — LIMIT REACHED' if used >= cap else ''}")
+          # Bao (the Passport app's bear): talks per UTC day for the last 3 days. Per-trip rows show no trip id (this log is public).
+          sql = ("select budget_day::text as day, scope, used from public.orbit_research_budget where budget_day>=(now() at time zone 'UTC')::date-2 "
+                 "and (scope='bao' or scope like 'bao:%') order by budget_day desc, scope")
+          req = urllib.request.Request('https://api.supabase.com/v1/projects/' + os.environ['SUPABASE_PROJECT_REF'] + '/database/query', method='POST',
+            headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': 'little-orbit-usage/1.0'}, data=json.dumps({'query': sql}).encode())
+          bao = json.load(urllib.request.urlopen(req, timeout=30))
+          for day in sorted({r['day'] for r in bao}, reverse=True) or ['none']:
+            total = sum(r['used'] for r in bao if r['day'] == day and r['scope'] == 'bao')
+            trips = sorted((r['used'] for r in bao if r['day'] == day and r['scope'] != 'bao'), reverse=True)
+            print(f"::notice title=Bao talks {day} (UTC)::{total} of 300 in total · per trip: {', '.join(f'{n} of 150' for n in trips) or 'none'}")
           # Shared trips: counts only (never ids, links or contents — this log is public).
           sql = ("select count(*) as total, count(*) filter (where revision>=10) as edited, count(*) filter (where updated_at>now()-interval '14 days') as recent, "
                  "coalesce(max(revision),0) as most_edits, (select revision from public.orbit_trips order by updated_at desc limit 1) as latest_edits, "
