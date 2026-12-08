@@ -1099,3 +1099,47 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 
 /* Full screen button sits with the music and sound buttons */
 .snd #fsbtn{display:grid;place-items:center;color:#8a4a3c;padding:0}
+
+/* Phones held upright (S25/S26 Ultra, about 384-412 px wide): the drawing and the main buttons fit on the screen.
+   The stamp photo and the drawing idea were so tall that the tools and "Make my stamp!" ended up far below. */
+@media (max-width:600px) and (orientation:portrait){
+  .draw-wrap{gap:8px}
+  .prompt{font-size:17px;padding:8px 10px;gap:8px;line-height:1.25}
+  .prompt .bao-mini{width:36px;height:36px}
+  .prompt #ptxt{flex:1 1 0;min-width:0}
+  .prompt #pnext{font-size:22px;margin-left:0}
+  .prompt #pages{min-height:40px;padding:4px 12px;font-size:15px}
+  .side{gap:8px}
+  .side .tools{gap:6px}
+  .side .swatch{width:40px;height:40px;border-width:3px}
+  .side .tool{min-width:52px;height:52px;font-size:24px;padding:0 6px}
+  .side .sizes button{width:42px;height:42px}
+  .draw-wrap .side > .tools:last-child .btn{font-size:17px;min-height:52px;white-space:nowrap}
+  /* Stamp Maker: a smaller photo, small choice buttons, and "Make my stamp!" always on screen */
+  .stamp-grid{gap:10px}
+  .stamp-stage{padding:8px}
+  .stamp-stage canvas{width:auto;max-width:100%;max-height:31vh;margin:0 auto}
+  .stamp-grid .panel{padding:12px;gap:8px}
+  .stamp-grid .panel h4{font-size:16px}
+  .stamp-grid .opts{gap:6px}
+  .stamp-grid .opt{min-width:0;flex:1 1 52px;height:48px;font-size:22px;padding:0 8px;border-radius:14px}
+  .stamp-grid .opt.txt{flex:0 1 auto;height:42px;font-size:14px}
+  .stamp-grid .panel > .row:last-child{position:sticky;bottom:calc(8px + var(--safe-b, 0px));z-index:5;background:var(--paper);border-radius:20px;padding:8px;margin:0 -4px;box-shadow:0 -4px 18px rgba(43,35,64,.18)}
+  .stamp-grid .panel > .row:last-child{flex-wrap:nowrap;gap:8px}
+  .stamp-grid .panel > .row:last-child .spacer{display:none}
+  .stamp-grid .panel > .row:last-child .btn{min-height:52px;font-size:17px;white-space:nowrap;padding:0 12px}
+  .stamp-grid #ok{flex:1}
+}
+/* Phones on their side: photo and choices side by side, the photo as tall as the screen allows */
+@media (orientation:landscape) and (max-height:520px){
+  .stamp-grid{grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}
+  .stamp-stage{padding:8px}
+  .stamp-stage canvas{width:auto;height:calc(100vh - 130px);max-width:42vw}
+  .stamp-grid .panel{padding:10px 12px;gap:6px}
+  .stamp-grid .panel h4{display:none}   /* no room for the step titles; the choices speak for themselves */
+  .stamp-grid #zoom{height:32px}
+  .stamp-grid .opts{gap:6px}
+  .stamp-grid .opt{min-width:0;height:44px;font-size:20px;padding:0 10px}
+  .stamp-grid .opt.txt{height:38px;font-size:13px}
+  .stamp-grid .panel .btn{min-height:46px;font-size:16px}
+}
