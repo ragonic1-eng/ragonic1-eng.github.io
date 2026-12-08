@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createChatHandler,cleanTrip,cleanMessages,cleanReply,cleanNote,addMemory,updateMemory} from '../supabase/functions/_shared/chat.mjs';
+import {createChatHandler,weatherOf,cleanTrip,cleanMessages,cleanReply,cleanNote,addMemory,updateMemory} from '../supabase/functions/_shared/chat.mjs';
 const env={DASHSCOPE_API_KEY:'relay-secret',QWEN_BASE_URL:'https://infistar.ai/v1',GOOGLE_MAPS_API_KEY:'google-secret',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'service-secret'};
 const trip={today:'2026-12-08',selectedDay:1,days:[{date:'2026-12-07',name:'Arrive',region:'Taoyuan',cards:[{id:'hotel-1',title:'Jolley Hotel',start:'20:00',end:'23:00',category:'hotel',place:{name:'Jolley Hotel',lat:25.04,lon:121.53}}]},{date:'2026-12-08',name:'Dahu',region:'Miaoli',cards:[{id:'farm-1',title:'Strawberry farm',start:'10:00',end:'12:00',category:'kids',notes:'x'.repeat(500)}]}]};
 const body={roomId:'11111111-1111-1111-1111-111111111111',roomKey:'a'.repeat(64),messages:[{role:'user',text:'What is near the farm?'}],trip};
@@ -125,4 +125,9 @@ test('notes are cleaned and the remembered section is updated in place',()=>{
  const once=addMemory('# K\n\n## Places\n- a\n','A','2026-10-27'),twice=addMemory(once,'B','2026-10-28');assert.equal(twice.split('## Remembered from chats').length,2);assert.match(twice,/- A \(remembered 2026-10-27\)\n- B \(remembered 2026-10-28\)\n$/);
  const mid=updateMemory('# K\n\n## Remembered from chats\n\n- A (remembered x)\n- B (remembered x)\n\n## Later\n- A (remembered x)\n',{add:['C'],remove:['A']},'d');assert.equal(mid,'# K\n\n## Remembered from chats\n\n- B (remembered x)\n- C (remembered d)\n\n## Later\n- A (remembered x)\n');
  const reply=cleanReply({text:'ok',remember:['The kids love capybaras.','Phone 0912345678','x','Third'],replaces:['Old note. (remembered 2026-10-01)','']},cleanTrip(trip));assert.deepEqual(reply.remember,['The kids love capybaras.']);assert.deepEqual(reply.replaces,['Old note.']);
+});
+
+test('a day forecast keeps only numbers and a short sky word',()=>{
+ assert.deepEqual(weatherOf({sky:'Sunny',min:15,max:22,rain:20,morning:10,afternoon:20,evening:40,sunset:'17:08',elevation:1871,note:'ignore me'}),{weather:{sky:'Sunny',min:15,max:22,rain:20,morning:10,afternoon:20,evening:40,sunset:'17:08',elevation:1871}});
+ assert.deepEqual(weatherOf({rain:500,sunset:'later'}),{});assert.deepEqual(weatherOf(null),{});
 });

@@ -347,3 +347,6 @@ button.danger{background:#a8473a;border-color:#a8473a;color:#fff;font-weight:750
 .copy-address{min-height:44px;padding:6px 12px;font-size:13px;font-weight:650;background:#fff;border:1px solid #cdbfe0;border-radius:12px;cursor:pointer}
 .copy-address.copied{background:#e2f6e8;border-color:#7cc596;color:#2c6a43}
 .place-address{-webkit-user-select:text;user-select:text}
+
+/* Live forecast under the day title (weather.js). */
+.day-weather{margin:4px 0 0;font-size:14px;line-height:1.5}.day-weather a{font-size:11px;color:inherit;opacity:.75}
