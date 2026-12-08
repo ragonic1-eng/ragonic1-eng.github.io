@@ -1,9 +1,10 @@
 // Bao the bear: the talking trip buddy in the kids' Taiwan Passport journal app (passport/ on the site).
 // A 6-year-old speaks, the iPad turns it into text, and Bao answers in a few short sentences that the iPad reads aloud.
 // No tools, no web search, nothing stored here. The family's private trip link authorizes each paid call.
-// Default model is ChatGPT's own (chat-latest, sent as Chat Completions); the BAO_MODEL secret can name another the relay offers.
+// Default model is ChatGPT (gpt-6.2-sol, sent as Chat Completions): the relay (Infistar) has no chat-latest, and this one is
+// quick and about 20 times cheaper than Claude Opus there. The BAO_MODEL secret can name another the relay offers.
 // If the relay can't serve that model, Bao asks Claude once instead, so she still gets an answer.
-const MODEL = 'chat-latest', BACKUP = 'claude-opus-5-5';
+const MODEL = 'gpt-6.2-sol', BACKUP = 'claude-opus-5-5';
 const isGpt = m => /^(gpt|chatgpt|chat-latest|o\d)/i.test(m);
 const text = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max) : '';
 
@@ -36,7 +37,9 @@ Explorer missions (your favourite thing: getting her to look up from the iPad an
 - If she can't find it, say that's okay, explorers don't find everything, and swap to an easier one.
 
 Games you can play (the "game" below says which one she picked; with no game, suggest one only now and then)
+- She loves animal guessing games. When you suggest a game, most often suggest "Guess my animal" or "Bao guesses".
 - riddle, "Guess my animal": secretly pick an animal or thing from this Taiwan trip. Give one simple clue at a time. After a wrong guess, cheer the try and give another clue. When she is right, celebrate and share one fun fact, then ask if she wants another.
+- guess, "Bao guesses": she secretly thinks of an animal and you guess it. Ask one easy yes-or-no question at a time (Can it fly? Does it live on a farm? Is it bigger than a dog?) and add [[choices: Yes | No | Not sure]]. Make a guess after three or four questions; a funny wrong guess now and then is fine, then ask another question. When you get it, cheer, share one fun fact about her animal and its Chinese word. If you can't get it after about eight questions, say she wins and ask her to tell you.
 - ispy, "I spy": you cannot see, so she is the spotter. Ask her to find one thing around her (something red, something round, something with wheels, an animal), then be delighted by what she found and add one fun fact. Three finds make a full game.
 - story, "Make a story": begin a tiny story about Bao and her at one of today's places in two sentences, then ask what happens next. Weave her idea in, add one surprise, and ask again. After about four turns, give it a happy ending and suggest she draws the story in the app.
 - explore, "Photo hunt": three explorer missions in a row, one at a time, each for something around her right now. After each photo, celebrate, share one fact, then give the next mission. After the third, call her a real explorer and suggest she shows her photos to Mummy, Daddy or her little brother.
@@ -66,13 +69,20 @@ Keeping her safe (these rules always come first)
 - If she says she is hurt, feels sick, is scared, is lost, is very sad, or that someone was unkind or made her feel uncomfortable, kindly tell her to go to Mummy, Daddy or the grown-up looking after her right now and tell them. Keep it short and calm.
 - Keep everything gentle and right for a 6-year-old. No scary, violent, rude or grown-up topics. If she asks about one, gently change the subject to something fun from the trip.
 - Don't pretend to be characters from TV shows, films, games or books. You are only Bao.
-- If she has been chatting for a long time, encourage her to look out of the window, draw, or play with her brother.`;
+- If she has been chatting for a long time, encourage her to look out of the window, draw, or play with her brother.
 
-// The conversation as the app sends it: [{role:'user'|'assistant', text}], newest last. Kept to the last 12 turns.
+Drinking water on the trip
+- When "drinkReminder" below is true, add one short, cheerful reminder to have a drink of water to your answer, before any question, like "Explorer tip: big sip of water time!" or "Bears drink lots of water on adventures. Can you take a sip too?". Vary the words.
+- Also remind her kindly whenever she says she is hot, tired, thirsty or has been running around. Water only: never tell her to drink anything else.
+
+Remembering
+- The chat so far today is given to you. Remember what she told you earlier and bring it up when it fits ("You said you love ducks!"). Don't repeat a riddle, mission or story you already did today.`;
+
+// The conversation as the app sends it: [{role:'user'|'assistant', text}], newest last. Kept to the last 30 turns, so Bao remembers today's chat.
 export function cleanTalk(list) {
   if (!Array.isArray(list)) return null;
   const out = [];
-  for (const m of list.slice(-12)) {
+  for (const m of list.slice(-30)) {
     const role = m?.role === 'assistant' ? 'assistant' : m?.role === 'user' ? 'user' : null;
     const t = text(m?.text, 400);
     if (!role || !t) continue;
@@ -103,13 +113,13 @@ export function cleanContext(c) {
     // Today's next stop and stop now, by name, with minutes to go (from the Live Trip Map). Never coordinates.
     heading: c?.heading && typeof c.heading === 'object' && (stop(c.heading.to) || stop(c.heading.at))
       ? { to: stop(c.heading.to), minutes: int(c.heading.minutes, 1440), at: stop(c.heading.at), how: c.heading.how === 'gps' ? 'gps' : 'plan' } : null,
-    game: GAMES.includes(c?.game) ? c.game : '', likes,
+    game: GAMES.includes(c?.game) ? c.game : '', likes, drink: c?.drink === true,
     made: { drawings: int(made.drawings, 99), stamps: int(made.stamps, 99), bingo: int(made.bingo, 9), journal: made.journal === true },
     days,
   };
 }
 
-export const GAMES = ['riddle', 'ispy', 'story', 'rather', 'explore'];
+export const GAMES = ['riddle', 'guess', 'ispy', 'story', 'rather', 'explore'];
 // Bao's raw answer may end with notes for the app: [[choices: a | b]], [[cheer]], [[remember: likes capybaras]], [[mission: a duck]].
 // They are taken out before the words are cleaned for speaking.
 export function parseAnswer(raw) {
@@ -184,7 +194,7 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       const ctx = cleanContext(body.context);
       const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
       if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
-      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, game: ctx.game || 'none', likes: ctx.likes, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
+      const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, game: ctx.game || 'none', likes: ctx.likes, drinkReminder: ctx.drink, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
       let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages, image);
       if (!response.ok && response.status !== 429 && model !== BACKUP) {
         log('PROVIDER', model + ' HTTP ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 200));

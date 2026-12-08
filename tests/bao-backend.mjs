@@ -23,13 +23,13 @@ function setup({ model, claim = { ok: true }, gpt = [200, GPT_OK], claude = [200
 const post = (body, origin = ORIGIN) => new Request('https://fn.example/bao-chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) });
 const talk = { roomId: ROOM, roomKey: KEY, messages: [{ role: 'user', text: 'hello bao' }], context: { name: 'Mei', today: 3, days: [{ date: '2026-12-07', title: 'Fly', places: ['Changi'] }] } };
 
-test('answers with ChatGPT (chat-latest) in plain text after claiming the allowance', async () => {
+test('answers with ChatGPT (gpt-6.2-sol) in plain text after claiming the allowance', async () => {
   const { calls, handler } = setup();
   const r = await handler(post(talk)); const data = await r.json();
   assert.equal(r.status, 200); assert.equal(data.text, 'Wow, Mei! Sheep go baa!');
   assert.ok(calls[0].url.endsWith('/rpc/orbit_claim_bao'));
   const sent = calls[1].body; assert.equal(calls[1].url, 'https://relay.example/v1/chat/completions'); assert.equal(calls.length, 2);
-  assert.equal(sent.model, 'chat-latest'); assert.equal(sent.messages[0].role, 'system');
+  assert.equal(sent.model, 'gpt-6.2-sol'); assert.equal(sent.messages[0].role, 'system');
   assert.deepEqual(sent.messages.slice(1), [{ role: 'user', content: 'hello bao' }]);
   assert.match(sent.messages[0].content, /You are Bao/); assert.match(sent.messages[0].content, /"tripDay":3/);
   assert.ok(!JSON.stringify(sent).includes(KEY), 'the trip key never reaches the model');
@@ -134,4 +134,12 @@ test('game and likes reach the model only when they are clean', async () => {
   assert.deepEqual(data, { text: 'Is it a sheep?', choices: ['Yes', 'No'], cheer: false, remember: '', mission: '' });
   assert.equal(cleanContext({ game: 'explore' }).game, 'explore');
   assert.match(calls[1].body.messages[0].content, /"game":"riddle"/);
+});
+
+test('keeps 30 turns of today\'s chat, the Bao guesses game and the drink reminder flag', () => {
+  const list = Array.from({ length: 41 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'turn ' + i }));
+  const kept = cleanTalk(list);
+  assert.equal(kept[kept.length - 1].content, 'turn 40'); assert.ok(kept.length >= 29 && kept.length <= 30);
+  assert.equal(cleanContext({ game: 'guess' }).game, 'guess');
+  assert.equal(cleanContext({ drink: true }).drink, true); assert.equal(cleanContext({ drink: 'yes' }).drink, false);
 });
