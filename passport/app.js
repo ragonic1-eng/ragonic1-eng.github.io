@@ -215,7 +215,7 @@ const Hint = {
 addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hidden)) Hint.stop(); }, true);
 
 /* =========================================================== router */
-const APP_V = 'v30';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v31';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1384,6 +1384,8 @@ const Voice = {
   // One Bao voice: a grown-up can choose it in Grown-ups (saved on this device); otherwise a light, friendly voice is picked.
   // Both languages use the same raised pitch and pace, so Bao sounds like one bear cub, not two different people.
   PITCH: 1.45,
+  // How fast Bao talks. A little quicker than the iPad's normal pace by default; a grown-up can change it in Grown-ups.
+  speed() { const n = Number(localStorage.getItem('bao-speed')); return n >= .8 && n <= 1.5 ? n : 1.2; },
   pick() {
     const vs = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
     const en = vs.filter(v => /^en/i.test(v.lang)), want = localStorage.getItem('bao-voice');
@@ -1398,11 +1400,11 @@ const Voice = {
     speechSynthesis.cancel(); if (!this.en) this.pick();
     const parts = noEmoji(text).split(/([㐀-鿿]+)/).filter(p => p.trim());
     if (!parts.length) return done && done();
-    Sound.duck(true); clearTimeout(this._duck); this._duck = setTimeout(() => Sound.duck(false), 3000 + text.length * 90);   // music goes quiet while Bao talks
+    Sound.duck(true); clearTimeout(this._duck); this._duck = setTimeout(() => Sound.duck(false), 3000 + text.length * 90 / this.speed());   // music goes quiet while Bao talks
     parts.forEach((p, i) => {
       const zh = /[㐀-鿿]/.test(p), u = new SpeechSynthesisUtterance(zh ? p : p.replace(/[()]/g, ', '));
       const v = zh ? this.zh : this.en; if (v) u.voice = v;
-      u.lang = zh ? 'zh-TW' : (v ? v.lang : 'en-GB'); u.pitch = this.PITCH; u.rate = zh ? .8 : 1;
+      u.lang = zh ? 'zh-TW' : (v ? v.lang : 'en-GB'); u.pitch = this.PITCH; u.rate = (zh ? .8 : 1) * this.speed();
       if (i === parts.length - 1) { u.onend = u.onerror = () => { clearTimeout(this._duck); Sound.duck(false); done && done(); }; }
       speechSynthesis.speak(u);
     });
@@ -1476,7 +1478,7 @@ const Buddy = {
     if (fig && fig.id === 'bao-face' && fig.dataset.pose === 'sleepy') this.pose('wave');
     fig && fig.classList.add('talking');
     const stop = () => { if (tok === this._tok) $$('.bao-fig.talking').forEach(f => f.classList.remove('talking')); };
-    clearTimeout(this._st); this._st = setTimeout(stop, 1500 + text.length * 90);   // in case the iPad never says it's finished
+    clearTimeout(this._st); this._st = setTimeout(stop, 1500 + text.length * 90 / Voice.speed());   // in case the iPad never says it's finished
     Voice.say(text, stop);
   },
   // Bao pops up by the button to say something without opening the sheet (e.g. on reaching a new place).
@@ -1582,6 +1584,16 @@ const Buddy = {
     ['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(ev => btn.addEventListener(ev, up));
     btn.addEventListener('contextmenu', e => e.preventDefault());
   },
+  // While Bao's answer is on its way: bouncing paw prints, a thought cloud over his head and a little line that keeps changing.
+  WAITS: ['Hmm, let me think…', 'Ooh, good one!', 'Using my bear brain…', 'Looking in my backpack…', 'Almost got it…'],
+  LOOKS: ['Let me look…', 'Ooh, what is it?', 'Looking very closely…', 'Almost got it…'],
+  waiting(p, photo) {
+    const lines = photo ? this.LOOKS : this.WAITS, f = $('#bao-face'); let i = photo ? 0 : Math.floor(Math.random() * 3);
+    p.innerHTML = '<span class="paws" aria-hidden="true"><i>🐾</i><i>🐾</i><i>🐾</i></span><small></small>';
+    const next = () => { p.lastChild.textContent = lines[i++ % lines.length]; };
+    next(); const t = setInterval(next, 2400); f && f.classList.add('waiting');
+    return () => { clearInterval(t); f && f.classList.remove('waiting'); };
+  },
   typeMode() { $('#bao-type').hidden = false; $('#bao-input').focus(); },
   async ask(text, shown) {
     if (this.busy) return; this.busy = true;
@@ -1591,7 +1603,7 @@ const Buddy = {
     const used = (await DB.kget(key)) || 0, limit = (await DB.kget('bao-limit')) || 40;
     if (used >= limit) { this.busy = false; const t = "I'm sleepy from all our chatting! Let's draw something, and talk again tomorrow."; this.bubble('bao', t); this.speak(t); return this.pose('sleepy'); }
     this.talk.push({ role:'user', text });
-    const wait = this.bubble('bao thinking', '…'); this.pose('think');
+    const wait = this.bubble('bao thinking', '…'), ready = this.waiting(wait, this.photo && shown); this.pose('think');
     let answer, extra = {};
     try {
       const [cfg, room, ctx] = await Promise.all([this.server(), DB.kget('bao-room'), this.context()]);
@@ -1606,7 +1618,7 @@ const Buddy = {
       }
       else this.talk.pop();
     } catch (_) { this.talk.pop(); answer = "Oops, I can't hear the internet right now. Let's try again in a bit!"; }
-    wait.classList.remove('thinking'); wait.textContent = answer; $('#bao-log').scrollTop = 1e6;
+    ready(); wait.classList.remove('thinking'); wait.textContent = answer; $('#bao-log').scrollTop = 1e6;
     this.busy = false;
     if (this.open) {
       this.speak(answer);
@@ -1890,6 +1902,8 @@ routes.parent = async () => {
       <div class="row checks"><label><input type="checkbox" id="baoon" ${baoOn ? 'checked' : ''}> Bao can chat</label><label><input type="checkbox" id="baomute" ${baoMute ? 'checked' : ''}> Bao stays quiet (no voice)</label></div>
       <label for="baovoice">Bao's voice on this device</label>
       <div class="row"><select id="baovoice"><option value="">Automatic</option>${Voice.english().map(v => `<option ${localStorage.getItem('bao-voice') === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select><button class="btn small ghost" id="baovtest">🔊 Test</button></div>
+      <label for="baospeed">How fast Bao talks</label>
+      <select id="baospeed">${[[1, 'Normal'], [1.2, 'A bit faster'], [1.35, 'Fast'], [1.5, 'Very fast']].map(([v, n]) => `<option value="${v}" ${Voice.speed() === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <div class="row"><button class="btn small teal" id="baosave">Save</button><button class="btn small ghost" id="baoforget">Disconnect</button></div>
       <p>Bao remembers (on this iPad only): <b>${baoLikes.length ? esc(baoLikes.join(' · ')) : 'nothing yet'}</b> ${baoLikes.length ? '<button class="btn small ghost" id="baolikes">Forget these</button>' : ''}</p>
       <details class="bao-read"><summary>Read Bao's chats (${baoLog.length})</summary>${baoLog.length ? baoLog.slice(-60).reverse().map(l => `<p><small>${new Date(l.t).toLocaleString('en-GB', { timeZone:'Asia/Taipei', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small><br><b>${esc(name)}:</b> ${esc(l.me)}<br><b>Bao:</b> ${esc(l.bao)}</p>`).join('') : '<p>No chats yet.</p>'}
@@ -1939,6 +1953,7 @@ routes.parent = async () => {
   });
   $('#savename').onclick = async () => { await DB.kset('name', $('#nm').value.trim() || KID); toast('Saved'); };
   $('#baovoice').onchange = e => { e.target.value ? localStorage.setItem('bao-voice', e.target.value) : localStorage.removeItem('bao-voice'); Voice.pick(); };
+  $('#baospeed').onchange = e => { localStorage.setItem('bao-speed', e.target.value); Voice.say("This is how fast I talk now!"); };
   $('#baovtest').onclick = () => Voice.say("Hi! I'm Bao. 你好! Let's go on an adventure!");
   $('#baosave').onclick = async () => {
     const link = $('#baolink').value.trim();
