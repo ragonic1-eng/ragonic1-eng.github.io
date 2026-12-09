@@ -1186,3 +1186,11 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
   .screen.cam.deco .cam-pick.emo{font-size:40px}.screen.cam.deco .cam-pick.sayp{width:auto;min-width:80px}.screen.cam.deco .cam-pick.pen i{width:42px;height:42px}
   .screen.cam.deco .cam-ctrl{min-height:58px;gap:10px}.screen.cam.deco .cam-ctrl .btn{min-height:54px;font-size:17px;white-space:nowrap;padding:0 10px}
 }
+/* v49: she holds the big phone by its side and presses with her right thumb, so on an upright phone the red button
+   sits on the right edge where that thumb rests, with the flower zoom buttons just above it. */
+@media (max-width:600px) and (orientation:portrait){
+  .screen.cam.shoot .cam-shutter{position:fixed;right:calc(12px + var(--safe-r,0px));top:62%;width:92px;height:92px;z-index:4}
+  .screen.cam.shoot .cam-shutter i{width:72px;height:72px}
+  .screen.cam.shoot .cam-zoom{right:calc(24px + var(--safe-r,0px));top:36%}
+  .screen.cam.shoot .cam-ctrl{justify-content:flex-start;padding-left:16px;gap:16px}
+}
