@@ -425,18 +425,57 @@ routes.camera = async (n, id) => {
 
 /* =========================================================== MY PHOTOS: choose what to do with the day's photos
    Tap a photo: ✨ decorate it for the Memory Book (frames + stickers) or 📮 make it a passport stamp. */
-routes.photos = async n => {
+routes.photos = async (n, mode) => {
   n = dayOf(n) ? n : Cam.day();
   const d = dayOf(n), items = await DB.byDay(n), shots = items.filter(i => i.type === 'shot').reverse();
   const snaps = new Set(items.filter(i => i.type === 'snap').map(i => i.id)), stamps = new Set(items.filter(i => i.type === 'stamp').map(i => i.id));
-  app.innerHTML = `<div class="screen photos" style="--c:${d.c}">
+  const used = i => (i.snapId && snaps.has(i.snapId)) || (i.stampId && stamps.has(i.stampId)) || i.bao;
+  const pick = new Set(), choosing = mode === 'choose' || mode === 'tidy';
+  app.innerHTML = `<div class="screen photos${choosing ? ' choosing' : ''}" style="--c:${d.c}">
     ${bar('My photos', `Day ${n} · ${d.title}`, `#/day/${n}`)}
     <div class="ph-days">${DAYS.map(x => `<button class="${x.n === n ? 'on' : ''}" data-go="#/photos/${x.n}">Day ${x.n}</button>`).join('')}</div>
-    <p class="ph-tip">${shots.length ? 'Tap a photo to ✨ decorate it for your book or 📮 make a stamp!' : 'No photos for this day yet.'}</p>
+    ${shots.length > 1 ? `<div class="ph-tools">${choosing
+      ? `<p class="ph-tip" id="phtip">${mode === 'tidy' ? '' : 'Tap the photos you want to throw away.'}</p>`
+      : `<button class="btn gold" id="phtidy">🧹 Tidy up</button><button class="btn ghost" id="phchoose">✅ Choose photos</button><span class="ph-count">${shots.length} photos</span>`}</div>` : ''}
+    ${choosing ? '' : `<p class="ph-tip">${shots.length ? 'Tap a photo to ✨ decorate it for your book or 📮 make a stamp!' : 'No photos for this day yet.'}</p>`}
     <div class="ph-grid">
-      <button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button>
-      ${shots.map(i => `<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}</button>`).join('')}
-    </div></div>`;
+      ${choosing ? '' : `<button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button>`}
+      ${shots.map(i => `<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" loading="lazy">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}<i class="tick">✓</i></button>`).join('')}
+    </div>
+    ${choosing ? `<div class="ph-bar"><button class="btn ghost" id="phall">Choose all</button><button class="btn ghost" id="phcancel">Cancel</button><button class="btn red" id="phbin" disabled>🗑️ Throw away</button></div>` : ''}
+  </div>`;
+  const paintPick = () => {
+    $$('.ph-t[data-id]').forEach(b => b.classList.toggle('picked', pick.has(b.dataset.id)));
+    const bin = $('#phbin'); if (!bin) return;
+    bin.disabled = !pick.size; bin.textContent = pick.size ? `🗑️ Throw away ${pick.size}` : '🗑️ Throw away';
+    $('#phall').textContent = pick.size === shots.length ? 'Choose none' : 'Choose all';
+  };
+  if (choosing) {
+    $$('.ph-t[data-id]').forEach(b => b.onclick = () => { const id = b.dataset.id; pick.has(id) ? pick.delete(id) : pick.add(id); Sound.play(pick.has(id) ? 'pop' : 'boop'); paintPick(); });
+    $('#phcancel').onclick = () => go(`#/photos/${n}`);
+    $('#phall').onclick = () => { if (pick.size === shots.length) pick.clear(); else shots.forEach(i => pick.add(i.id)); paintPick(); };
+    $('#phbin').onclick = async () => {
+      const gone = shots.filter(i => pick.has(i.id)); if (!gone.length) return;
+      const keepsake = gone.filter(used).length;
+      if (!confirm(`Throw away ${gone.length} ${gone.length === 1 ? 'photo' : 'photos'}?${keepsake ? `\n(${keepsake} of them made a stamp or a decorated photo: those stay.)` : ''}\nYou can press Undo straight after.`)) return;
+      for (const i of gone) await DB.del(i.id);
+      Sound.play('boop'); go(`#/photos/${n}`);
+      setTimeout(() => Photos.undo(gone, n), 60);
+    };
+    if (mode === 'tidy') Photos.lookAlikes(shots, used).then(({ extra, groups }) => {
+      extra.forEach(id => pick.add(id)); paintPick();
+      const tip = $('#phtip'); if (!tip) return;
+      tip.innerHTML = extra.length
+        ? `🧹 Found <b>${groups}</b> ${groups === 1 ? 'group' : 'groups'} of look-alike photos. The best one of each stays; the <b>${extra.length}</b> ticked ones can go. Tap a photo to change.`
+        : '✨ No look-alike photos here! Tap any photo you want to throw away.';
+      Voice.say(extra.length ? 'I found look-alike photos!' : 'Your photos are all different!');
+      const first = $('.ph-t.picked'); if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    cleanup = () => { const u = $('.ph-undo'); if (u && u.dataset.day != n) u.remove(); };
+    return;
+  }
+  const t = $('#phtidy'); if (t) t.onclick = () => { Sound.play('sparkle'); go(`#/photos/${n}/tidy`); };
+  const c = $('#phchoose'); if (c) c.onclick = () => { Sound.play('pop'); go(`#/photos/${n}/choose`); };
   $$('.ph-t[data-id]').forEach(b => b.onclick = () => {
     const it = shots.find(i => i.id === b.dataset.id); Sound.play('pop'); Hint.stop();
     const box = document.createElement('div'); box.className = 'ph-sheet';
@@ -456,9 +495,66 @@ routes.photos = async n => {
       box.remove();
       if (act === 'dec') go(`#/camera/${n}/${it.id}`);
       if (act === 'stamp') go(`#/stamp/${n}/${it.id}`);
-      if (act === 'del') { await DB.del(it.id); render(); }
+      if (act === 'del') { await DB.del(it.id); render(); Photos.undo([it], n); }
     };
   });
   cleanup = () => { const s = $('.ph-sheet'); if (s) s.remove(); };
-  if (shots.length && Hint.fresh('photos-pick', 2)) Hint.show([{ at: '.ph-t[data-id]', label: 'Tap a photo' }], { key: 'photos-pick', wait: 700 });
+  if (shots.length > 6 && Hint.fresh('photos-tidy', 2)) Hint.show([{ at: '#phtidy', label: 'Too many photos? Tidy up!' }], { key: 'photos-tidy', wait: 700 });
+  else if (shots.length && Hint.fresh('photos-pick', 2)) Hint.show([{ at: '.ph-t[data-id]', label: 'Tap a photo' }], { key: 'photos-pick', wait: 700 });
+};
+
+/* Helpers for My photos: find look-alike photos (taken close together and looking almost the same), and Undo. */
+const Photos = {
+  at: i => i.created || i.updated || 0,
+  // A tiny 12×12 colour picture of each photo, plus how sharp and how bright it is, so look-alikes can be compared on the device.
+  async sig(it) {
+    const im = await createImageBitmap(it.blob), N = 12, c = document.createElement('canvas'); c.width = c.height = N * 4;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, c.width, c.height); im.close && im.close();
+    const px = g.getImageData(0, 0, c.width, c.height).data, W = c.width, grey = new Float32Array(W * W);
+    for (let i = 0; i < grey.length; i++) grey[i] = px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11;
+    const small = new Float32Array(N * N * 3);
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const q = ((y >> 2) * N + (x >> 2)) * 3, k = (y * W + x) * 4; for (let ch = 0; ch < 3; ch++) small[q + ch] += px[k + ch] / 16; }
+    let sharp = 0, light = 0;
+    for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x, l = 4 * grey[k] - grey[k - 1] - grey[k + 1] - grey[k - W] - grey[k + W]; sharp += l * l; }
+    for (const v of grey) light += v / grey.length;
+    return { small, sharp, light };
+  },
+  same(a, b) { let d = 0; for (let i = 0; i < a.small.length; i++) d += Math.abs(a.small[i] - b.small[i]); return d / a.small.length < 14; },
+  // Look-alikes: photos taken within 20 seconds of the one before AND looking almost the same. The sharpest one of each
+  // group stays (a photo she decorated, stamped or Bao talked about always stays). Very dark photos (lens covered) go too.
+  async lookAlikes(shots, used) {
+    const list = shots.slice().sort((a, b) => Photos.at(a) - Photos.at(b)), sigs = new Map(), extra = new Set();
+    for (const it of list) { try { sigs.set(it.id, await this.sig(it)); } catch (_) {} }
+    let groups = 0, run = [];
+    const close = () => {
+      if (run.length > 1) {
+        groups++;
+        const keep = run.filter(used).length ? run.filter(used) : [run.reduce((b, i) => sigs.get(i.id).sharp > sigs.get(b.id).sharp ? i : b)];
+        run.forEach(i => { if (!keep.includes(i)) extra.add(i.id); });
+      }
+      run = [];
+    };
+    for (const it of list) {
+      const s = sigs.get(it.id); if (!s) { close(); continue; }
+      const prev = run[run.length - 1];
+      if (prev && Photos.at(it) - Photos.at(prev) < 20000 && this.same(s, sigs.get(prev.id))) run.push(it);
+      else { close(); run = [it]; }
+    }
+    close();
+    for (const it of list) { const s = sigs.get(it.id); if (s && s.light < 18 && !used(it)) extra.add(it.id); }
+    return { extra: [...extra], groups };
+  },
+  // A bar with Undo for 12 seconds after throwing photos away: Undo puts them all back exactly as they were.
+  undo(gone, n) {
+    document.querySelectorAll('.ph-undo').forEach(e => e.remove());
+    const bar = document.createElement('div'); bar.className = 'ph-undo'; bar.dataset.day = n;
+    bar.innerHTML = `<span>🗑️ ${gone.length} ${gone.length === 1 ? 'photo' : 'photos'} thrown away</span><button class="btn gold">↩️ Undo</button>`;
+    document.body.appendChild(bar);
+    const t = setTimeout(() => bar.remove(), 12000);
+    bar.querySelector('button').onclick = async () => {
+      clearTimeout(t); bar.remove();
+      for (const it of gone) await DB.tx('items', 'readwrite', s => s.put(it));
+      Sound.play('sparkle'); toast(`↩️ ${gone.length} ${gone.length === 1 ? 'photo is' : 'photos are'} back`); render();
+    };
+  },
 };
