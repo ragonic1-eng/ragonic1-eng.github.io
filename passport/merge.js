@@ -58,6 +58,7 @@ const Merge = {
     for (let i = 0; i < names.length; i += 20) {
       const part = names.slice(i, i + 20), { urls } = await this.ask('up', part);
       await this.pool(part, async n => {
+        if (!urls[n]) { this.seen[n] = 1; return; }   // already in the storage
         const r = await fetch(urls[n], { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': 'true' }, body: await this.pack(await things(n)), signal: AbortSignal.timeout(180000) });
         if (!r.ok) throw new Error('upload ' + r.status);
         this.seen[n] = 1; this.sent++;

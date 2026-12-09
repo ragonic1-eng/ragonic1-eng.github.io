@@ -29,6 +29,7 @@ test('lists, signs uploads and downloads inside the room only, and deletes only 
  const s=setup({objects:['draw-a.1','junk']});
  assert.deepEqual((await (await s.ask({roomId:ROOM,roomKey:KEY,action:'list'})).json()).items,[{name:'draw-a.1',size:5}]);
  const up=await (await s.ask({roomId:ROOM,roomKey:KEY,action:'up',names:['shot-b.2']})).json();assert.equal(up.urls['shot-b.2'],`https://x.supabase.co/storage/v1/object/upload/sign/passport/${ROOM}/shot-b.2?token=t`);
+ assert.deepEqual((await (await s.ask({roomId:ROOM,roomKey:KEY,action:'up',names:['draw-a.1']})).json()).urls,{});
  const down=await (await s.ask({roomId:ROOM,roomKey:KEY,action:'down',names:['draw-a.1']})).json();assert.equal(down.urls['draw-a.1'],`https://x.supabase.co/storage/v1/object/sign/passport/${ROOM}/draw-a.1?token=t`);
  assert.equal((await s.ask({roomId:ROOM,roomKey:KEY,action:'up',names:['../../other/x.1']})).status,400);
  await s.ask({roomId:ROOM,roomKey:KEY,action:'del',names:['draw-a.1']});assert.deepEqual(s.calls.at(-1),['DELETE','https://x.supabase.co/storage/v1/object/passport',{prefixes:[ROOM+'/draw-a.1']}]);

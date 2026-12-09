@@ -41,9 +41,10 @@ export function createPassportHandler({ env, fetcher = fetch }) {
       if (action === 'list') return reply(200, { items: await list(room) });
       const names = cleanNames(input.names); if (!names) return reply(400, { error: 'Give 1 to 100 item names.' });
       if (action === 'up') {
-        if ((await list(room)).length + names.length > MAX_ITEMS) return reply(413, { error: 'The shared storage is full.' });
-        const urls = {};
-        for (const n of names) { const s = await call(`/storage/v1/object/upload/sign/${BUCKET}/${room}/${n}`, 'POST', {}); urls[n] = base() + '/storage/v1' + s.url; }
+        const have = await list(room), there = new Set(have.map(o => o.name));
+        if (have.length + names.length > MAX_ITEMS) return reply(413, { error: 'The shared storage is full.' });
+        const urls = {};   // a name already stored gets no link: it is the same item at the same time, so there is nothing to send
+        for (const n of names) if (!there.has(n)) { const s = await call(`/storage/v1/object/upload/sign/${BUCKET}/${room}/${n}`, 'POST', {}); urls[n] = base() + '/storage/v1' + s.url; }
         return reply(200, { urls });
       }
       if (action === 'down') {
