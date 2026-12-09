@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v47';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v48';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -2139,7 +2139,7 @@ routes.parent = async () => {
 // A box that scrolls on its own hides things. When one has more to show, it fades at the edge and a bouncing arrow appears;
 // tapping the arrow scrolls it along. (Dec 2026: the user found inner scrolling "a hidden function".)
 const ScrollCue = {
-  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card, .cam-row',
+  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card, .cam-row, .cam-tabs',
   arrows: new Map(),
   tick() {
     const seen = new Set();

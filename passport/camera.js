@@ -12,8 +12,56 @@ const Cam = {
     if (s.k === 'bao') return BAO(s.v);
     if (s.k === 'zom') return `art/zombies/${s.v}.webp`;
     if (s.k === 'icon') return ICON(s.v);
+    if (s.k === 'say') return Cam.bubble(s.v);
     return null;
   },
+  // Colour looks for a photo: the pixels are changed in code, so it works with no internet and looks the same when saved.
+  LOOKS: [['none', 'Normal'], ['sunny', 'Sunny'], ['cool', 'Snowy'], ['pop', 'Rainbow'], ['dream', 'Dreamy'], ['old', 'Old photo'], ['bw', 'Black and white']],
+  look(id, d) {
+    if (id === 'none') return;
+    const p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      let r = p[i], g = p[i + 1], b = p[i + 2]; const y = .299 * r + .587 * g + .114 * b;
+      if (id === 'bw') r = g = b = y * 1.05;
+      else if (id === 'old') { r = y * 1.07 + 28; g = y * .95 + 12; b = y * .74; }
+      else if (id === 'sunny') { r = r * 1.1 + 12; g = g * 1.04 + 6; b = b * .88; }
+      else if (id === 'cool') { r = r * .9; g = g + 4; b = b * 1.12 + 12; }
+      else if (id === 'pop') { r = (y + (r - y) * 1.7 - 128) * 1.1 + 128; g = (y + (g - y) * 1.7 - 128) * 1.1 + 128; b = (y + (b - y) * 1.7 - 128) * 1.1 + 128; }
+      else if (id === 'dream') { r = r * .82 + 56; g = g * .78 + 44; b = b * .82 + 60; }
+      p[i] = r; p[i + 1] = g; p[i + 2] = b;
+    }
+  },
+  PENS: ['#e63946', '#ff9f1c', '#ffd23f', '#2a9d8f', '#3a86ff', '#9b5de5', '#ff70a6', '#ffffff', '#222222', 'rainbow'],
+  SAY: ['Wow!', 'So cute!', 'Yummy!', 'I love Taiwan!', '我愛台灣', 'Hello!', '你好!', 'Best day ever!', 'So fun!', 'Look at this!', 'Brrr, so cold!', 'Hee hee!', 'Baa!', 'So yummy 好吃!', 'Thank you 謝謝!', 'Me!'],
+  EMO: ['🐑', '🐐', '🐴', '🦆', '🐥', '🦢', '🐻', '🐼', '🐶', '🐱', '🐰', '🦋', '🐞', '🐝', '🐟', '🦄',
+    '🍓', '🍊', '🍡', '🍜', '🥟', '🍗', '🍦', '🧋', '🍰', '🍭', '🍉', '🥛',
+    '☀️', '⛅', '🌧️', '❄️', '🌸', '🌻', '🌲', '⛰️', '🌙', '✨', '🔥', '💧',
+    '✈️', '🚗', '🚌', '🚂', '🎡', '🎠', '🏮', '🎈', '🎁', '👑', '🎀', '🕶️', '🎩', '📸',
+    '😂', '😎', '😜', '😴', '🥳', '😋', '🤗', '😮', '💕', '💯', '👋', '✌️'],
+  bubbles: {},
+  bubble(text) {   // a speech bubble, drawn once as a picture so the photo and the saved book look the same
+    if (this.bubbles[text]) return this.bubbles[text];
+    const c = document.createElement('canvas'), g = c.getContext('2d'), F = 72, font = `700 ${F}px ${getComputedStyle(document.documentElement).getPropertyValue('--display') || 'sans-serif'}`;
+    g.font = font; const tw = Math.ceil(g.measureText(text).width), pad = 44, lw = 8;
+    c.width = tw + pad * 2 + lw * 2; c.height = F + pad * 1.6 + 46 + lw * 2;
+    const w = c.width - lw * 2, h = F + pad * 1.6, x = lw, y = lw, r = h / 2;
+    g.lineJoin = 'round'; g.lineWidth = lw; g.strokeStyle = '#2b2b3a'; g.fillStyle = '#fff';
+    g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+    g.lineTo(x + r * 1.5, y + h); g.lineTo(x + r * .7, y + h + 40); g.lineTo(x + r * .95, y + h); g.arc(x + r, y + r, r, Math.PI / 2, -Math.PI / 2); g.closePath();
+    g.fill(); g.stroke();
+    g.font = font; g.fillStyle = '#2b2b3a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, y + h / 2 + 4);
+    return this.bubbles[text] = c.toDataURL('image/png');
+  },
+  ink(g, W, H, strokes) {   // her finger drawing on the photo; sizes are parts of the photo's width so it saves the same
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const s of strokes) {
+      g.lineWidth = Math.max(1, s.w * W);
+      if (s.c !== 'rainbow') { g.strokeStyle = g.fillStyle = s.c; g.beginPath(); s.p.forEach(([x, y], i) => i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H)); if (s.p.length === 1) g.lineTo(s.p[0][0] * W + .01, s.p[0][1] * H); g.stroke(); }
+      else for (let i = 0; i < s.p.length; i++) { const a = s.p[Math.max(0, i - 1)], b = s.p[i]; g.strokeStyle = `hsl(${(i * 9) % 360} 95% 58%)`; g.beginPath(); g.moveTo(a[0] * W, a[1] * H); g.lineTo(b[0] * W + .01, b[1] * H); g.stroke(); }
+    }
+  },
+  // a phone gets a full-screen camera; the iPad keeps the picture beside the buttons
+  phone: () => matchMedia('(max-width:600px) and (orientation:portrait), (orientation:landscape) and (max-height:520px)').matches,
   day() { const t = taipeiToday(); if (t) return t; return taipeiDate() < DAYS[0].date ? 1 : DAYS.length; },
 };
 
@@ -36,6 +84,10 @@ routes.camera = async (n, id) => {
   if (frame.cap >= CAPS.length) frame.cap = 1;
   const TABS = [
     ['frame', Frames.thumb('polaroid', 1), 'Frames'],
+    ['look', '🎨', 'Colours'],
+    ['draw', '🖍️', 'Draw'],
+    ['say', '💬', 'Words'],
+    ['emo', '😀', 'Stickers'],
     ['mine', mine[0] ? blobURL(mine[0]) : ICON('flower'), 'Mine'],
     ['fam', fam[0] ? fam[0].url : ICON('home'), 'Family'],
     ['bao', BAO('wave'), 'Bao'],
@@ -45,23 +97,26 @@ routes.camera = async (n, id) => {
   ];
   let tab = (await DB.kget('cam-tab')) || (fam.length ? 'fam' : 'bao');
   let stk = (edit && edit.raw ? (edit.stk || []).map(x => ({ ...x })) : []).filter(s => (s.k !== 'fam' || fam.some(m => m.k === s.v)) && (s.k !== 'mine' || mine.some(i => i.id === s.v)));   // stickers stay put between photos, so she can take a few in a row
+  let look = edit && edit.raw && edit.look || 'none', ink = edit && edit.raw ? (edit.ink || []).map(s => ({ ...s, p: s.p.slice() })) : [], pen = { c: Cam.PENS[0], w: .014 }, lookPics = null;
+  const rawC = document.createElement('canvas');   // the plain photo; the one on screen has the colour look on it
+  let z = 1, dz = 1, zcap = null, ztrack = null, zbusy = false;   // camera zoom: the lens does what it can, the picture is enlarged for the rest
   let sel = -1, mode = 'live', facing = (await DB.kget('cam-facing')) || 'environment', stream = null, shot = null, busy = false;
   const dayShots = (await DB.byDay(n)).filter(i => i.type === 'shot');
   let shots = dayShots.length;
 
-  app.innerHTML = `<div class="screen cam" style="--c:${d.c}">
+  app.innerHTML = `<div class="screen cam${shoot ? ' shoot' : ' deco'}" style="--c:${d.c}">
     <div class="cam-top"><button class="back" data-go="${back}" aria-label="Back">⬅️</button><b>${shoot ? '📸 Camera' : '✨ Decorate my photo'}</b><span class="cam-day">Day ${n} · ${esc(d.title)}</span></div>
     <div class="cam-main">
       <div class="cam-left"><div class="cam-box" id="cbox"><div class="cam-stage" id="stage">
-        <video id="vid" playsinline muted autoplay></video><canvas id="shot" hidden></canvas><canvas id="fcv" class="cam-frame"></canvas>
+        <video id="vid" playsinline muted autoplay></video><canvas id="shot" hidden></canvas><canvas id="fcv" class="cam-frame"></canvas><canvas id="ink" class="cam-frame"></canvas>
         <div class="cam-msg" id="msg" hidden></div>
         <div class="cam-layer" id="layer"></div>
         <div class="cam-flash" id="flash"></div>
-      </div></div>
+      </div>${shoot ? `<div class="cam-zoom" id="czoom" hidden>${[['Far', 20], ['Closer', 30], ['Closest', 40]].map(([t, px], i) => `<button data-z="${i}" aria-label="${t}"><img src="${ICON('flower')}" alt="" style="width:${px}px;height:${px}px"><small>${t}</small></button>`).join('')}</div>` : ''}</div>
       <div class="cam-tools" id="ctools"></div></div>
       <div class="cam-side">
         ${shoot ? '<p class="cam-tip big">Take as many photos as you like! 📸<br>Tonight, decorate them in 🖼️ My photos.</p>' : ''}
-        <div class="cam-tabs"${shoot ? ' hidden' : ''}>${TABS.map(([k, pic, t]) => `<button class="cam-tab" data-tab="${k}"><img src="${pic}" alt=""><span>${t}</span></button>`).join('')}</div>
+        <div class="cam-tabs"${shoot ? ' hidden' : ''}>${TABS.map(([k, pic, t]) => `<button class="cam-tab" data-tab="${k}">${/[./:]/.test(pic) ? `<img src="${pic}" alt="">` : `<i class="e">${pic}</i>`}<span>${t}</span></button>`).join('')}</div>
         <div class="cam-row" id="crow"${shoot ? ' hidden' : ''}></div>
         <div class="cam-ctrl" id="ctrl"></div>
       </div>
@@ -72,8 +127,9 @@ routes.camera = async (n, id) => {
   const size = () => mode === 'live' ? [vid.videoWidth || 3, vid.videoHeight || 4] : [shotC.width, shotC.height];
   const fit = () => {
     const [w, h] = size(), r = box.getBoundingClientRect(), k = Math.min(r.width / w, r.height / h);
-    stage.style.width = Math.floor(w * k) + 'px'; stage.style.height = Math.floor(h * k) + 'px';
-    paintFrame(); paintStk();
+    const full = shoot && mode === 'live' && Cam.phone();   // phone camera: the picture fills the whole screen
+    stage.style.width = (full ? Math.floor(r.width) : Math.floor(w * k)) + 'px'; stage.style.height = (full ? Math.floor(r.height) : Math.floor(h * k)) + 'px';
+    paintFrame(); paintInk(); paintStk();
   };
   const ro = new ResizeObserver(fit); ro.observe(box);
   vid.addEventListener('resize', fit); vid.addEventListener('loadedmetadata', fit);
@@ -82,16 +138,40 @@ routes.camera = async (n, id) => {
   const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
   const start = async () => {
     stop(); mode = 'live'; shot = null; shotC.hidden = true; vid.hidden = false; msg.hidden = true;
-    vid.classList.toggle('mirror', facing === 'user');
+    z = dz = 1; zcap = ztrack = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      // a phone screen is tall, so ask for a tall (16:9) picture there; the iPad keeps 4:3
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 2560 }, height: { ideal: Cam.phone() ? 1440 : 1920 } }, audio: false });
       if (!document.body.contains(vid)) return stop();   // she left the screen while the camera was waking up
       vid.srcObject = stream; await vid.play().catch(() => {});
+      ztrack = stream.getVideoTracks()[0];
+      try { const c = ztrack.getCapabilities && ztrack.getCapabilities().zoom; if (c && c.min >= .5 && c.max > 1.5 && c.max <= 30) zcap = c; } catch (_) {}   // the real lens zoom (Android phones); others enlarge the picture
     } catch (e) {
       vid.hidden = true; msg.hidden = false;
       msg.innerHTML = `<span>😴</span><b>The camera is asleep.</b><small>Press the big red button to take a photo, or 🖼️ to pick one.</small>`;
     }
-    paintCtrl(); fit();
+    paintCtrl(); fit(); setZoom(1);
+  };
+
+  /* ---------- zoom: three big picture buttons (a small, a medium and a big flower), and two fingers also work */
+  const ZOOMS = [1, 2, 4];
+  const lensFor = v => Math.min(zcap.max, Math.max(Math.max(1, zcap.min), v));
+  const setZoom = v => {
+    z = Math.min(5, Math.max(1, v));
+    let lens = 1;
+    if (zcap && ztrack) {
+      lens = lensFor(z);
+      if (!zbusy) { zbusy = true; const want = lens; ztrack.applyConstraints({ advanced: [{ zoom: want }] }).catch(() => { zcap = null; }).finally(() => { zbusy = false; if (!zcap || Math.abs(want - lensFor(z)) > .05) setZoom(z); }); }
+    }
+    dz = z / lens;
+    vid.style.transform = `scaleX(${facing === 'user' ? -1 : 1}) scale(${dz})`;
+    const zb = $('#czoom'); if (zb) { zb.hidden = !stream; const near = ZOOMS.reduce((b, x, i) => Math.abs(x - z) < Math.abs(ZOOMS[b] - z) ? i : b, 0); $$('button', zb).forEach((b, i) => b.classList.toggle('on', i === near)); }
+  };
+  $$('#czoom button').forEach(b => b.onclick = () => { const i = +b.dataset.z; setZoom(ZOOMS[i]); Sound.play('pop'); Voice.say(['Far away!', 'Closer!', 'Super close!'][i]); });
+  const view = () => {   // the part of the camera picture she can see on screen: that is what the photo keeps
+    const vw = vid.videoWidth, vh = vid.videoHeight, a = (stage.clientWidth || vw) / (stage.clientHeight || vh);
+    let w = vw, h = vh; if (vw / vh > a) w = vh * a; else h = vw / a;
+    w /= dz; h /= dz; return [(vw - w) / 2, (vh - h) / 2, w, h];
   };
 
   /* ---------- the photo frame (drawn at screen sharpness; drawn again at full size when the photo is saved) */
@@ -100,6 +180,22 @@ routes.camera = async (n, id) => {
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
     Frames.draw(g, cv.width, cv.height, frame, CAPS[frame.cap]);
+  };
+  const paintInk = () => {
+    const cv = $('#ink'), dpr = Math.min(2, devicePixelRatio || 1), w = stage.clientWidth, h = stage.clientHeight; if (!w) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    Cam.ink(cv.getContext('2d'), cv.width, cv.height, ink);
+  };
+  const applyLook = () => {   // the photo on screen = the plain photo with the chosen colours
+    shotC.width = rawC.width; shotC.height = rawC.height;
+    const g = shotC.getContext('2d', { willReadFrequently: true }); g.drawImage(rawC, 0, 0);
+    if (look !== 'none') { const px = g.getImageData(0, 0, shotC.width, shotC.height); Cam.look(look, px); g.putImageData(px, 0, 0); }
+  };
+  const lookThumbs = () => {   // her own photo in every look, so she can see before she chooses
+    if (lookPics) return lookPics;
+    const k = 132 / Math.max(rawC.width, rawC.height, 1), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(rawC.width * k)); c.height = Math.max(1, Math.round(rawC.height * k));
+    const g = c.getContext('2d', { willReadFrequently: true });
+    return lookPics = Cam.LOOKS.map(([id]) => { g.drawImage(rawC, 0, 0, c.width, c.height); const px = g.getImageData(0, 0, c.width, c.height); Cam.look(id, px); g.putImageData(px, 0, 0); return c.toDataURL('image/jpeg', .8); });
   };
   const setFrame = (id, again) => {
     if (again && id !== 'none') { frame.c = (frame.c || 0) + 1; Sound.play('sparkle'); }   // tap the chosen frame again: new colours
@@ -123,8 +219,8 @@ routes.camera = async (n, id) => {
     $('#ctools').innerHTML = sel >= 0 ? `
       <button class="tool" data-t="small">➖<small>Smaller</small></button><button class="tool" data-t="big">➕<small>Bigger</small></button>
       <button class="tool" data-t="left">↺<small>Turn</small></button><button class="tool" data-t="right">↻<small>Turn</small></button>
-      <button class="tool" data-t="flip">↔️<small>Flip</small></button><button class="tool" data-t="del">🗑️<small>Remove</small></button>`
-      : `<p class="cam-tip">${stk.length ? 'Drag a sticker to move it. Two fingers make it bigger!' : 'Tap a sticker to put it in your photo!'}</p>`;
+      <button class="tool" data-t="flip">↔️<small>Flip</small></button><button class="tool" data-t="copy">👯<small>Again</small></button><button class="tool" data-t="del">🗑️<small>Remove</small></button>`
+      : `<p class="cam-tip">${tab === 'draw' ? 'Draw on your photo with your finger!' : stk.length ? 'Drag a sticker to move it. Two fingers make it bigger!' : 'Tap a sticker to put it in your photo!'}</p>`;
     $$('[data-t]').forEach(b => b.onclick = () => tweak(b.dataset.t));
   };
   const keep = () => {};   // stickers belong to the photo being decorated
@@ -134,12 +230,13 @@ routes.camera = async (n, id) => {
     if (t === 'big') s.s = Math.min(1.2, s.s * 1.18);
     if (t === 'left') s.r -= 15; if (t === 'right') s.r += 15;
     if (t === 'flip') s.f = !s.f;
+    if (t === 'copy') { stk.push({ ...s, x: Math.min(.95, s.x + .08), y: Math.min(.95, s.y + .06) }); sel = stk.length - 1; }
     if (t === 'del') { stk.splice(sel, 1); sel = -1; Sound.play('boop'); } else Sound.play('pop');
     keep(); paintStk();
   };
   const add = (k, v) => {
     const big = k === 'fam' || k === 'zom' || k === 'bao' || k === 'mine';   // people and zombies start big enough to stand in the photo
-    stk.push({ k, v, x: .3 + Math.random() * .4, y: big ? .62 : .3 + Math.random() * .3, s: big ? .32 : .18, r: big ? 0 : Math.round(Math.random() * 20 - 10), f: false });
+    stk.push({ k, v, x: .3 + Math.random() * .4, y: big ? .62 : .3 + Math.random() * .3, s: big ? .32 : k === 'say' ? Math.min(.8, .2 + v.length * .028) : .18, r: big ? 0 : Math.round(Math.random() * 20 - 10), f: false });
     sel = stk.length - 1; Sound.play('pop'); keep(); paintStk();
     if (Hint.fresh('cam-move', 2)) Hint.show([{ at: '.cs.sel', drag: Hint.pt('#stage', .78, .7), label: 'Drag it where you like!' }], { key: 'cam-move', wait: 400 });
   };
@@ -154,6 +251,14 @@ routes.camera = async (n, id) => {
     if (tab === 'frame') row.innerHTML = `<button class="cam-pick more words" id="fwords"><span class="e">🏷️</span><span>Words</span></button>`
       + `<button class="cam-pick ${frame.id === 'none' ? 'fsel' : ''}" data-frame="none"><span class="e">🚫</span><span>No frame</span></button>`
       + Frames.list.map(f => `<button class="cam-pick frm ${frame.id === f.id ? 'fsel' : ''}" data-frame="${f.id}"><img src="${Frames.thumb(f.id, frame.id === f.id ? frame.c % f.cols.length : 0)}" alt="">${frame.id === f.id && f.cols.length > 1 ? '<i class="pal">🎨</i>' : ''}</button>`).join('');
+    if (tab === 'look') { const pics = lookThumbs(); row.innerHTML = Cam.LOOKS.map(([id, t], i) => `<button class="cam-pick frm lookp ${look === id ? 'fsel' : ''}" data-look="${id}"><img src="${pics[i]}" alt=""><span>${t}</span></button>`).join(''); }
+    if (tab === 'draw') row.innerHTML = `<button class="cam-pick more" id="inkundo"><span class="e">↩️</span><span>Undo</span></button>`
+      + Cam.PENS.map(c => `<button class="cam-pick pen ${pen.c === c ? 'fsel' : ''}" data-pen="${c}" aria-label="Colour"><i style="background:${c === 'rainbow' ? 'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)' : c}"></i></button>`).join('')
+      + [[.007, 14, 'Thin'], [.014, 24, 'Medium'], [.03, 40, 'Fat']].map(([w, px, t]) => `<button class="cam-pick pen ${pen.w === w ? 'fsel' : ''}" data-penw="${w}" aria-label="${t} pen"><i style="background:#2b2b3a;width:${px}px;height:${px}px"></i><span>${t}</span></button>`).join('')
+      + `<button class="cam-pick more" id="inkclear"><span class="e">🧽</span><span>Rub out all</span></button>`;
+    if (tab === 'say') row.innerHTML = `<button class="cam-pick more" id="saymine"><span class="e">✏️</span><span>My words</span></button>`
+      + Cam.SAY.map(t => `<button class="cam-pick sayp" data-k="say" data-v="${esc(t)}"><img src="${Cam.bubble(t)}" alt="${esc(t)}"></button>`).join('');
+    if (tab === 'emo') row.innerHTML = EXTRA_STICKERS.concat(Cam.EMO).map(e => `<button class="cam-pick emo" data-k="emo" data-v="${e}">${e}</button>`).join('');
     if (tab === 'mine') row.innerHTML = mine.map(i => `<button class="cam-pick" data-k="mine" data-v="${i.id}"><img src="${blobURL(i)}" alt=""></button>`).join('')
       + `<button class="cam-pick more" data-go="#/draw/${n}/new"><span class="e">🖍️</span><span>Draw one!</span></button>`;
     const pickHTML = x => `<button class="cam-pick ${x.got ? '' : 'locked'} ${neu.has(Stickers.id(x)) ? 'new' : ''}" data-k="${x.k}" data-v="${x.v}" data-how="${x.got ? '' : esc(x.how)}"><img src="${Stickers.src(x)}" alt="">${x.got ? '' : '<i>🔒</i>'}</button>`;
@@ -161,16 +266,22 @@ routes.camera = async (n, id) => {
     if (tab === 'help') row.innerHTML = won(col.help).map(pickHTML).join('');
     if (tab === 'fun') row.innerHTML = col.fun.filter(x => x.got).map(pickHTML).join('')
       + EXTRA_STICKERS.map(e => `<button class="cam-pick emo" data-k="emo" data-v="${e}">${e}</button>`).join('') + col.fun.filter(x => !x.got).map(pickHTML).join('');
-    if (tab !== 'fam' && tab !== 'bao') row.innerHTML += `<button class="cam-pick more" data-go="#/stickers"><span class="e">📒</span><span>Sticker Book</span></button>`;
-    if (tab !== 'frame') row.scrollLeft = 0;
+    if (['mine', 'zom', 'help', 'fun'].includes(tab)) row.innerHTML += `<button class="cam-pick more" data-go="#/stickers"><span class="e">📒</span><span>Sticker Book</span></button>`;
+    if (tab !== 'frame' && tab !== 'look' && tab !== 'draw') row.scrollLeft = 0;
+    $$('[data-look]', row).forEach(b => b.onclick = () => { look = b.dataset.look; applyLook(); Sound.play('sparkle'); Voice.say(Cam.LOOKS.find(l => l[0] === look)[1] + '!'); paintRow(); });
+    $$('[data-pen]', row).forEach(b => b.onclick = () => { pen.c = b.dataset.pen; Sound.play('pop'); paintRow(); });
+    $$('[data-penw]', row).forEach(b => b.onclick = () => { pen.w = +b.dataset.penw; Sound.play('pop'); paintRow(); });
+    const iu = $('#inkundo'); if (iu) iu.onclick = () => { ink.pop(); Sound.play('boop'); paintInk(); };
+    const ic = $('#inkclear'); if (ic) ic.onclick = () => { if (ink.length && confirm('Rub out all your drawing on this photo?')) { ink = []; paintInk(); } };
+    const sm = $('#saymine'); if (sm) sm.onclick = () => { const t = (prompt('What should the bubble say?') || '').trim().slice(0, 28); if (t) add('say', t); };
     $$('[data-frame]', row).forEach(b => b.onclick = () => setFrame(b.dataset.frame, b.classList.contains('fsel')));
     const fw = $('#fwords'); if (fw) fw.onclick = () => {   // what the frame says: tap to go to the next words, Bao reads them out
       frame.cap = (frame.cap + 1) % CAPS.length; keepFrame(); paintFrame(); Sound.play('pop');
       const t = CAPS[frame.cap]; toast(t ? '🏷️ ' + t : '🏷️ No words', 1600); if (t) Voice.say(noEmoji(t));
     };
-    $$('.cam-pick:not(.more):not([data-frame])', row).forEach(b => b.onclick = () => b.classList.contains('locked') ? Stickers.locked(b, b.dataset.how) : add(b.dataset.k, b.dataset.v));
+    $$('.cam-pick:not(.more):not([data-frame]):not([data-look]):not(.pen)', row).forEach(b => b.onclick = () => b.classList.contains('locked') ? Stickers.locked(b, b.dataset.how) : add(b.dataset.k, b.dataset.v));
   };
-  $$('.cam-tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; DB.kset('cam-tab', tab); Sound.play('pop'); paintRow(); });
+  $$('.cam-tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; DB.kset('cam-tab', tab); Sound.play('pop'); if (tab === 'draw') sel = -1; paintRow(); paintStk(); });
 
   /* ---------- the big buttons */
   const paintCtrl = () => {
@@ -186,11 +297,12 @@ routes.camera = async (n, id) => {
     on('cthumb', () => go(`#/photos/${n}`));
   };
   let lastShot = dayShots.length ? blobURL(dayShots[dayShots.length - 1]) : null;
-  const keepShot = async (src, w, h, mirror) => {   // keep the photo straight away; decorating comes later
-    const k = Math.min(1, 2400 / Math.max(w, h)), c = document.createElement('canvas');
-    c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const keepShot = async (src, w, h, mirror, crop) => {   // keep the photo straight away; decorating comes later
+    const [sx, sy, sw, sh] = crop || [0, 0, w, h];
+    const k = Math.min(1, 2400 / Math.max(sw, sh)), c = document.createElement('canvas');
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
     const g = c.getContext('2d'); if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
-    g.drawImage(src, 0, 0, c.width, c.height);
+    g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
     const blob = await canvasToBlob(c, 'image/jpeg', .88);
     const it = await saveItem({ id: 'shot-' + uid(), day: n, type: 'shot', blob, w: c.width, h: c.height, name: `photo-${Date.now()}.jpg` });
     lastShot = blobURL(it); shots++;
@@ -202,10 +314,11 @@ routes.camera = async (n, id) => {
   const flip = async () => { facing = facing === 'user' ? 'environment' : 'user'; DB.kset('cam-facing', facing); Sound.play('bloop'); await start(); };
   const freeze = (src, w, h, mirror) => {   // put a still picture under the stickers
     const k = Math.min(1, 2400 / Math.max(w, h));
-    shotC.width = Math.round(w * k); shotC.height = Math.round(h * k);
-    const g = shotC.getContext('2d');
-    if (mirror) { g.translate(shotC.width, 0); g.scale(-1, 1); }
-    g.drawImage(src, 0, 0, shotC.width, shotC.height);
+    rawC.width = Math.round(w * k); rawC.height = Math.round(h * k);
+    const g = rawC.getContext('2d');
+    if (mirror) { g.translate(rawC.width, 0); g.scale(-1, 1); }
+    g.drawImage(src, 0, 0, rawC.width, rawC.height);
+    lookPics = null; applyLook();
     shot = shotC; mode = 'shot'; shotC.hidden = false; vid.hidden = true; msg.hidden = true;
     stop(); paintCtrl(); fit();
   };
@@ -213,7 +326,7 @@ routes.camera = async (n, id) => {
     if (!stream || !vid.videoWidth) return pickFile('#cam-input');   // no live camera: the big button opens the iPad's own camera
     const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
     Sound.play('drop');
-    keepShot(vid, vid.videoWidth, vid.videoHeight, facing === 'user');
+    keepShot(vid, vid.videoWidth, vid.videoHeight, facing === 'user', view());
   }
   const pickFile = sel => {
     const inp = $(sel); inp.value = '';
@@ -232,6 +345,7 @@ routes.camera = async (n, id) => {
     const W = shot.width, H = shot.height, out = document.createElement('canvas'); out.width = W; out.height = H;
     const g = out.getContext('2d'); g.drawImage(shot, 0, 0);
     Frames.draw(g, W, H, frame, CAPS[frame.cap]);   // the frame goes under the stickers, so stickers can sit on the frame
+    Cam.ink(g, W, H, ink);
     for (const s of stk) {
       const w = s.s * W;
       g.save(); g.translate(s.x * W, s.y * H); g.rotate(s.r * Math.PI / 180); if (s.f) g.scale(-1, 1);
@@ -239,8 +353,8 @@ routes.camera = async (n, id) => {
       else { try { const img = await loadImg(Cam.src(s, fam, mine)), h = w * img.height / img.width; g.drawImage(img, -w / 2, -h / 2, w, h); } catch (_) {} }
       g.restore();
     }
-    const blob = await canvasToBlob(out, 'image/jpeg', .88), raw = await canvasToBlob(shot, 'image/jpeg', .9);
-    const looks = { frame: { ...frame }, stk: stk.map(x => ({ ...x })) };   // kept with the photo so she can change it later
+    const blob = await canvasToBlob(out, 'image/jpeg', .88), raw = await canvasToBlob(rawC, 'image/jpeg', .9);
+    const looks = { frame: { ...frame }, stk: stk.map(x => ({ ...x })), look, ink: ink.map(s => ({ ...s, p: s.p.slice() })) };   // kept with the photo so she can change it later
     if (edit.type === 'snap') {
       Object.assign(edit, { blob, raw, w: W, h: H }, looks); await saveItem(edit);
       confetti(['✏️', '⭐', d.emoji, '💖']); toast('Changed! ✏️', 2200); Voice.say('Ooh, even better!');
@@ -257,8 +371,11 @@ routes.camera = async (n, id) => {
   const pts = new Map(); let drag = null, pinch = null;
   const grab = e => { try { stage.setPointerCapture(e.pointerId); } catch (_) {} };
   const rel = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  let zp = null, line = null;
   stage.addEventListener('pointerdown', e => {
     pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (shoot) { if (pts.size === 2) { const [a, b] = [...pts.values()]; zp = { d: Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, z }; } return; }   // camera: two fingers zoom
+    if (tab === 'draw' && mode === 'shot') { e.preventDefault(); grab(e); line = { id: e.pointerId, s: { c: pen.c, w: pen.w, p: [rel(e).map(v => +v.toFixed(4))] } }; ink.push(line.s); paintInk(); return; }
     const el = e.target.closest('.cs');
     if (pts.size === 1) {
       if (!el) { if (sel >= 0) { sel = -1; paintStk(); } return; }
@@ -274,6 +391,8 @@ routes.camera = async (n, id) => {
   stage.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (shoot) { if (zp && pts.size >= 2) { const [a, b] = [...pts.values()]; setZoom(zp.z * Math.hypot(b[0] - a[0], b[1] - a[1]) / zp.d); } return; }
+    if (line) { if (e.pointerId === line.id) { const p = rel(e).map(v => +v.toFixed(4)), q = line.s.p[line.s.p.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > .004) { line.s.p.push(p); paintInk(); } } return; }
     const s = stk[sel]; if (!s) return;
     if (pinch && pts.size >= 2) {
       const [a, b] = [...pts.values()];
@@ -287,7 +406,7 @@ routes.camera = async (n, id) => {
     el.style.transform = `translate(-50%,-50%) rotate(${s.r}deg) scaleX(${s.f ? -1 : 1})`;
     const em = $('.e', el); if (em) em.style.fontSize = s.s * stage.clientWidth * .82 + 'px';
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (drag && e.pointerId === drag.id) drag = null; if (!pts.size) keep(); };
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) { pinch = null; zp = null; } if (line && e.pointerId === line.id) line = null; if (drag && e.pointerId === drag.id) drag = null; if (!pts.size) keep(); };
   stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 
   cleanup = () => { stop(); ro.disconnect(); };
@@ -301,6 +420,7 @@ routes.camera = async (n, id) => {
   await start();
   if (neu.size) { confetti(['🌟', '🎉', '✨']); toast(`🎉 ${neu.size} new sticker${neu.size > 1 ? 's' : ''}! Look for NEW`, 2800); }
   if (Hint.fresh('cam-shoot', 2)) Hint.show([{ at: '#csnap', label: 'Take lots of photos!' }], { key: 'cam-shoot', wait: 900 });
+  else if (stream && Hint.fresh('cam-zoom', 2)) Hint.show([{ at: '#czoom [data-z="1"]', label: 'Tap the flower to see closer!' }], { key: 'cam-zoom', wait: 900 });
 };
 
 /* =========================================================== MY PHOTOS: choose what to do with the day's photos
