@@ -1143,3 +1143,46 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
   .stamp-grid .opt.txt{height:38px;font-size:13px}
   .stamp-grid .panel .btn{min-height:46px;font-size:16px}
 }
+
+/* ===== Camera v48: zoom buttons, more ways to decorate, and a full-screen camera on phones ===== */
+.cam-stage video{object-fit:cover;transition:transform .18s ease-out}
+.cam-tab .e{font-style:normal;font-size:34px;line-height:42px;height:42px}
+.cam-tabs{overflow-x:auto;justify-content:flex-start;scrollbar-width:none;padding-bottom:2px}.cam-tabs::-webkit-scrollbar{display:none}
+.cam-tab{flex:1 0 64px}
+.cam-pick.lookp img{object-fit:cover;border-radius:14px}
+.cam-pick.sayp{width:auto;min-width:92px;max-width:220px;padding:6px 8px}.cam-pick.sayp img{width:auto;max-width:200px}
+.cam-pick.pen i{display:block;width:54px;height:54px;border-radius:50%;box-shadow:inset 0 0 0 3px rgba(0,0,0,.18)}
+.cam-zoom{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:3;display:flex;flex-direction:column;gap:10px;background:rgba(0,0,0,.35);padding:8px;border-radius:44px}
+.cam-zoom[hidden]{display:none}
+.cam-zoom button{width:68px;height:68px;border-radius:50%;background:rgba(255,255,255,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:0}
+.cam-zoom button small{font:700 10px/1 var(--display);color:var(--ink);max-width:62px;text-align:center}
+.cam-zoom button.on{background:var(--mustard);box-shadow:0 0 0 4px #fff}
+.cam-zoom button:active{transform:scale(.9)}
+@media (max-width:600px) and (orientation:portrait),(orientation:landscape) and (max-height:520px){
+  /* camera: the picture is the whole screen, like a real camera; buttons float on top */
+  .screen.cam.shoot .cam-box{position:fixed;inset:0;z-index:1}
+  .screen.cam.shoot .cam-stage{border-radius:0;box-shadow:none}
+  .screen.cam.shoot .cam-top{position:fixed;top:calc(8px + var(--safe-t,0px));left:10px;right:10px;z-index:3;min-height:0}
+  .screen.cam.shoot .cam-top b,.screen.cam.shoot .cam-tip.big{display:none}
+  .screen.cam.shoot .cam-ctrl{position:fixed;left:0;right:0;bottom:calc(16px + var(--safe-b,0px));z-index:3;min-height:0}
+  .screen.cam.shoot .cam-side-btn{background:rgba(0,0,0,.5)}
+  .screen.cam.shoot .cam-shutter{box-shadow:0 0 0 6px rgba(255,255,255,.5),0 4px 14px rgba(0,0,0,.4)}
+  .cam-zoom button{width:60px;height:60px}
+}
+@media (orientation:landscape) and (max-height:520px){
+  .screen.cam.shoot .cam-ctrl{left:auto;right:calc(12px + var(--safe-r,0px));top:0;bottom:0;flex-direction:column-reverse;justify-content:center}
+  .screen.cam.shoot .cam-zoom{right:auto;left:calc(12px + var(--safe-l,0px));top:auto;bottom:10px;transform:none;flex-direction:row}
+}
+@media (max-width:600px) and (orientation:portrait){
+  /* decorate: the photo gets the room; the bars around it are slim */
+  .screen.cam.deco{gap:6px}.screen.cam.deco .cam-main,.screen.cam.deco .cam-left,.screen.cam.deco .cam-side{gap:6px}
+  .screen.cam.deco .cam-top{min-height:44px;gap:8px}.screen.cam.deco .cam-top b{font-size:18px;white-space:nowrap}
+  .screen.cam.deco .cam-day{font-size:13px;padding:4px 10px;max-width:36%}
+  .screen.cam.deco .cam-tools{min-height:48px;gap:5px;flex-wrap:nowrap}
+  .screen.cam.deco .cam-tools .tool{min-width:46px;height:46px;font-size:21px;padding:0 4px}.screen.cam.deco .cam-tools .tool small{display:none}
+  .screen.cam.deco .cam-tip{font-size:15px}
+  .cam-tab{flex:0 0 58px;padding:4px 2px;font-size:11px}.cam-tab img{width:32px;height:32px}.cam-tab .e{font-size:26px;line-height:32px;height:32px}
+  .screen.cam.deco .cam-pick{width:70px;height:70px}.screen.cam.deco .cam-row{min-height:80px;gap:8px}
+  .screen.cam.deco .cam-pick.emo{font-size:40px}.screen.cam.deco .cam-pick.sayp{width:auto;min-width:80px}.screen.cam.deco .cam-pick.pen i{width:42px;height:42px}
+  .screen.cam.deco .cam-ctrl{min-height:58px;gap:10px}.screen.cam.deco .cam-ctrl .btn{min-height:54px;font-size:17px;white-space:nowrap;padding:0 10px}
+}
