@@ -133,7 +133,7 @@ async function saveItem(item) {
   item.created = item.created || Date.now();
   item.synced = false;
   await DB.put(item);
-  Sync.kick();
+  Sync.kick(); if (typeof Merge !== 'undefined') Merge.kick();
   return item;
 }
 
@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v46';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v47';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1133,6 +1133,7 @@ async function bookPages() {
     const j = its.find(i => i.type === 'journal'); if (j) pages.push({ kind:'full', d, item:j, label:'My day' });
     its.filter(i => i.type === 'drawing').forEach(it => pages.push({ kind:'drawing', d, item:it, label:'Drawing' }));
     const b = its.find(i => i.type === 'board'); if (b) pages.push({ kind:'full', d, item:b, label:'Sticker page' });
+    its.filter(i => i.type === 'keep').forEach(it => pages.push({ kind:'full', d, item:it, label:'Made on the other device' }));   // a page both devices made: the older one is kept too (merge.js)
     const stamps = its.filter(i => i.type === 'stamp');
     if (stamps.length && !b) for (let k = 0; k < stamps.length; k += 6) pages.push({ kind:'stamps', d, items:stamps.slice(k, k + 6), label:'Stamps' });
     const snaps = its.filter(i => i.type === 'snap');
@@ -2030,6 +2031,12 @@ routes.parent = async () => {
       <div class="row"><button class="btn small teal" id="savecfg">Save</button><button class="btn small" id="signin">Sign in to OneDrive</button><button class="btn small ghost" id="syncnow">Upload now</button><button class="btn small ghost" id="signout">Disconnect</button></div>
     </div>
     <div class="form" style="margin-top:20px">
+      <label>📲 Same on the iPad and the phone</label>
+      <p>Photos, drawings, stamps and pages made on one device are copied to the other by themselves, whenever the app is open with internet. It uses the family trip link from the Bao box. Nothing is deleted. Before a flight, open the app on both devices with Wi-Fi and wait for the tick.</p>
+      <p id="mergestate"><b>${esc(await Merge.statusText())}</b></p>
+      <div class="row"><button class="btn small teal" id="mergenow">🔄 Merge now</button></div>
+    </div>
+    <div class="form" style="margin-top:20px">
       <label>💾 Manual backup (no setup needed)</label>
       <p>Shares every drawing, stamp, photo and page as files. Choose <b>OneDrive</b> or <b>Save to Files</b> in the share sheet.</p>
       <div class="row"><button class="btn small teal" id="shareall">📤 Share everything</button><button class="btn small ghost" id="sharenew">📤 Share only new since last backup</button></div>
@@ -2095,6 +2102,7 @@ routes.parent = async () => {
       else { for (const f of files) { await shareBlob(f, f.name); await sleep(300); } await DB.kset('last-share', Date.now()); }
     } catch (e) { if (e.name !== 'AbortError') toast('Could not share: ' + e.message); }
   };
+  $('#mergenow').onclick = async () => { $('#mergestate').innerHTML = '<b>Merging now…</b>'; await Merge.run(); if ($('#mergestate')) $('#mergestate').innerHTML = `<b>${esc(await Merge.statusText())}</b>`; };
   $('#shareall').onclick = () => shareFiles(false);
   $('#sharenew').onclick = () => shareFiles(true);
   $('#persist').onclick = async () => { const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false; toast(ok ? 'Storage protected ✅' : 'iPad said no: add to Home Screen first'); render(); };
