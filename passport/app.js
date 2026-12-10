@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v55';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v56';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
