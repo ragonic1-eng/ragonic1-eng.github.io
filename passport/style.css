@@ -1250,3 +1250,72 @@ body:has(.photos.choosing) #buddy{display:none}
 .page-th.tap{cursor:pointer;outline:3px solid transparent}.page-th.tap:active{outline-color:var(--teal,#1f8a8a)}
 @media (orientation:landscape){.jr-main{flex-direction:row}.jr-side{width:min(300px,34vw);grid-template-columns:1fr;grid-template-rows:auto auto 1fr;align-items:stretch}.jr-side #jrreset{justify-self:start}.jr-shelf{min-height:0;display:flex;flex-direction:column}.jr-thumbs{flex:1;min-height:0;flex-wrap:wrap;overflow:auto;align-content:flex-start}.jr-t{touch-action:pan-y}}
 @media (orientation:landscape) and (max-height:500px){.jr .ph-days{display:none}.jr-stage{display:block;overflow-y:auto}.jr-stage canvas{touch-action:pan-y}}
+/* make my diary: tools with a picture and a word, the page, a drawer of photos / chibi stickers / words */
+.screen.dy{max-width:none;height:calc(100dvh - 20px - var(--safe-t,0px) - var(--safe-b,0px));display:flex;flex-direction:column}
+.dy-main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px}
+.dy-pagecol{flex:1 1 0;min-height:0;min-width:0;display:flex;flex-direction:column;gap:8px;order:0}
+.dy-stage{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.dy-paper{position:relative;flex:none;border-radius:8px;box-shadow:var(--shadow);background:#fffaf0}
+.dy-paper canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;touch-action:none;cursor:grab}
+.dy-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:8px}
+.dy-s{position:absolute;pointer-events:auto;touch-action:none;cursor:grab;line-height:0}
+.dy-s img{width:100%;display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.22));pointer-events:none}
+.dy-s span{display:block;text-align:center;line-height:1;pointer-events:none}
+.dy-s.on{outline:4px dashed var(--c);outline-offset:4px;border-radius:12px}
+.dy-s.pop{animation:dy-pop .5s var(--out)}
+@keyframes dy-pop{0%{scale:.2}65%{scale:1.18}100%{scale:1}}
+.dy-ring{position:absolute;border:5px dashed var(--c);border-radius:10px;box-shadow:0 0 0 3px #fff;touch-action:none;cursor:grab}
+.dy-paper .jr-mark{position:absolute;width:10px;border-radius:5px}
+.dy-nav{flex:none;display:flex;justify-content:center;align-items:center;gap:14px;font-family:var(--display);font-size:20px}
+.dy-nav .btn{min-width:72px;min-height:60px;font-size:24px;padding:0}.dy-nav .btn:disabled{opacity:.3}
+.dy-tools{flex:none;display:flex;gap:8px;order:1}
+.dy-tool{flex:1;min-height:78px;border-radius:22px;background:var(--paper,#fff);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-family:var(--display);font-size:16px;font-weight:700;transition:transform .15s}
+.dy-tool i{font-style:normal;font-size:32px;line-height:1}
+.dy-tool.on{background:var(--c);color:#fff;transform:translateY(-3px);box-shadow:0 6px 0 rgba(0,0,0,.15)}
+.dy-tool:disabled{opacity:.35}
+.dy-drawer{flex:none;order:2;height:clamp(150px,25vh,240px);background:var(--paper,#fff);border-radius:22px;box-shadow:var(--shadow);padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0;transition:background .2s}
+.dy-drawer.over{background:#ffe3b0;outline:4px dashed #e5533d}
+.dy-tip{margin:0;font-family:var(--display);font-size:17px}
+.dy-shelf{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:6px;font-family:var(--display);font-size:16px}
+.dy-shelf small{opacity:.7;font-size:16px}
+.dy-drawer #jrreset{align-self:flex-start;min-height:48px}
+.dy-tabs{flex:none;display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.dy-tab{flex:none;min-height:58px;padding:4px 14px 4px 8px;border-radius:18px;background:#f4ead6;display:flex;align-items:center;gap:6px;font-family:var(--display);font-size:16px;font-weight:700}
+.dy-tab img{width:40px;height:40px;object-fit:contain}.dy-tab i{font-style:normal;font-size:30px}
+.dy-tab.on{background:var(--c);color:#fff}
+.dy-grid{flex:1 1 auto;min-height:0;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;align-items:center;padding:4px 2px}
+.dy-pick{flex:none;width:84px;height:84px;border-radius:20px;background:#fff8ea;box-shadow:var(--shadow);display:grid;place-items:center;padding:6px;transition:transform .12s;touch-action:pan-x pan-y}
+.dy-pick img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+.dy-pick.jr-t{padding:0;overflow:hidden}.dy-pick.jr-t img{width:100%;height:100%;object-fit:cover}
+.dy-pick .e{font-size:50px;line-height:1}
+.dy-pick.more{background:#fff3d6;display:flex;flex-direction:column;gap:2px;font-family:var(--display);font-size:13px;font-weight:700}.dy-pick.more i{font-style:normal;font-size:30px}
+.dy-pick:active{transform:scale(.9)}
+.dy-acts{position:fixed;z-index:85;display:flex;gap:8px;padding:8px;background:#2b2340;border-radius:26px;box-shadow:0 10px 26px rgba(0,0,0,.35);animation:fadein .15s}
+.dy-acts button{width:70px;height:70px;border-radius:20px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-family:var(--display);font-size:12px;font-weight:700;color:#2b2340}
+.dy-acts i{font-style:normal;font-size:28px;line-height:1}
+.dy-acts button:active{transform:scale(.9)}
+@media (orientation:landscape){
+  .dy-main{flex-direction:row}
+  .dy-tools{order:0;flex-direction:column;width:100px}.dy-tool{flex:none}
+  .dy-drawer{order:2;height:auto;width:min(340px,34vw)}
+  .dy-grid{flex-wrap:wrap;overflow-y:auto;overflow-x:hidden;align-content:flex-start}
+  .dy-tabs{flex-wrap:wrap}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .dy .bar{margin-bottom:4px}.dy .bar h1{font-size:22px}.dy .bar h1 small{display:none}
+  .dy-stage{display:block;overflow-y:auto;overflow-x:hidden}.dy-paper{margin:0 auto}
+  .dy.scroll .dy-paper canvas{touch-action:pan-y}
+  .dy-tools{width:78px;gap:6px}.dy-tool{min-height:62px;font-size:13px}.dy-tool i{font-size:26px}
+  .dy-drawer{width:min(300px,38vw);padding:8px}.dy-pick{width:70px;height:70px}.dy-pick .e{font-size:40px}
+  .dy-tab{min-height:50px;padding:2px 10px 2px 6px;font-size:14px}.dy-tab img{width:32px;height:32px}
+  .dy-nav{font-size:16px}.dy-nav .btn{min-height:50px;min-width:60px}
+  .dy-acts button{width:62px;height:62px}
+}
+@media (max-width:600px){.dy .bar h1{font-size:24px}.dy-pick{width:76px;height:76px}.dy-tool{min-height:72px}.dy-tab span{display:none}.dy-tab{padding:4px 8px}}
+body[data-screen="journey"] #buddy{display:none}   /* the page needs every bit of room; Bao talks through the hints here */
+body[data-screen="journey"] #app{padding:calc(10px + var(--safe-t)) 12px calc(10px + var(--safe-b))}
+.dy-tabp{position:relative;background:#f4ead6;display:flex;flex-direction:column;gap:0;padding:4px}.dy-tabp img{max-height:46px}.dy-tabp .e{font-size:38px}
+.dy-tabp small{font-family:var(--display);font-size:12px;font-weight:700}.dy-tabp.on{background:var(--c);color:#fff}
+.dy-sep{flex:none;width:4px;align-self:stretch;margin:6px 2px;border-radius:2px;background:#e2d4b4}
+@media (orientation:portrait) and (max-width:600px){.dy-drawer{height:136px;padding:8px}.dy-drawer .dy-tip{display:none}.dy-tools{gap:6px}.dy-tool{min-height:66px;font-size:14px}.dy-tool i{font-size:28px}.dy-nav .btn{min-height:52px}.dy-main{gap:8px}}
+@media (orientation:landscape) and (max-height:500px){.dy-tool{min-height:56px}.dy-tools{gap:5px}}

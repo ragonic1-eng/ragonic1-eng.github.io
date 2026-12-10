@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v52';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v53';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1132,7 +1132,7 @@ async function bookPages() {
     if (!its.length) continue;
     const jr = await journeyOf(d, its);
     pages.push({ kind:'divider', d, route:jr.route });
-    jr.pages.forEach((blocks, k) => pages.push({ kind:'journey', d, blocks, more:k > 0, k, label:'My journey ✂️' }));
+    jr.pages.forEach((blocks, k) => pages.push({ kind:'journey', d, blocks, more:k > 0, k, stk:jr.stk[k], label:'My diary ✂️' }));
     const draws = its.filter(i => i.type === 'drawing');
     for (const it of draws) if (!it.w) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
     for (let k = 0; k < draws.length;) {   // wide drawings share a page two by two
@@ -1218,7 +1218,9 @@ async function journeyOf(d, its, cu) {
   }
   const route = []; for (const s of secs) if (s.p.e !== '🚗' && !route.includes(s.p.n)) route.push(s.p.n);
   const order = secs.flatMap(s => s.ents.map(e => ({ id:e.it.id, t:e.t, p:s.p, plain:e.plain }))), shown = new Set(order.map(o => o.id));
-  return { pages, route:route.slice(0, 8), order, shelf:cand.filter(i => !shown.has(i.id)).sort((a, b) => Place.time(a, idx) - Place.time(b, idx)) };
+  const last = Math.max(0, pages.length - 1), stk = {};   // her stickers, per page (a page that is gone gives its stickers to the last page)
+  for (const [k, l] of Object.entries(C.stk || {})) { const kk = Math.min(+k, last); stk[kk] = (stk[kk] || []).concat(l); }
+  return { pages, stk, route:route.slice(0, 8), order, shelf:cand.filter(i => !shown.has(i.id)).sort((a, b) => Place.time(a, idx) - Place.time(b, idx)) };
 }
 async function drawJourney(ctx, p) {
   const d = p.d, B = p.blocks, last = B[B.length - 1];
@@ -1328,6 +1330,7 @@ async function renderPage(p) {
     ctx.fillStyle = '#5a5070'; ctx.font = `400 34px ${FONT_B}`; ctx.fillText(new Date(p.item.created).toLocaleString('en-SG', { timeZone:'Asia/Taipei', weekday:'long', hour:'numeric', minute:'2-digit' }), PAGE_W / 2, y + h + 110);
   } else if (p.kind === 'journey') {
     await drawJourney(ctx, p);
+    if (p.stk && p.stk.length && typeof Diary !== 'undefined') await Diary.bake(ctx, p.stk);
   } else if (p.kind === 'drawings') {
     dayHeader(ctx, d, 'My drawings');
     const top = 320, boxH = (PAGE_H - top - 120) / 2;
@@ -1397,7 +1400,7 @@ routes.book = async () => {
     ${bar('My Memory Book', `${pages.length} pages so far — it grows every day!`)}
     <div class="book-actions">
       <button class="btn" id="pdf">📕 Make my PDF book</button>
-      <button class="btn teal" id="arr">✂️ Arrange my photos</button>
+      <button class="btn teal" id="arr">✂️ Make my diary</button>
       <span class="note" id="pdfnote">Keeps forever: save it to OneDrive or Files.</span>
     </div>
     <div class="progress" id="prog" hidden><i></i></div>
@@ -1432,118 +1435,6 @@ routes.book = async () => {
     $('#share').onclick = () => shareBlob(blob, 'Taiwan-Memory-Book-2026.pdf');
   };
 };
-/* =========================================================== ARRANGE MY PHOTOS: her own Memory Book pages
-   The day's journey page, one page at a time, as it will print. She drags a photo to a new spot (or another place),
-   drags it onto the shelf to take it out, taps a shelf photo to put it in, and taps a photo to make it big.
-   What she did is kept in 'journey-N'; once she has arranged a day, the app stops adding plain photos by itself. */
-routes.journey = async (n, pg) => {
-  n = dayOf(n) ? n : (taipeiToday() || 1); const d = dayOf(n);
-  let its, cu, jr, pi = Math.max(0, +pg || 0), page = null, drag = null, pend = null, hold = null;
-  const load = async () => { its = await DB.byDay(n); cu = (await DB.kget('journey-' + n)) || null; jr = await journeyOf(d, its, cu); pi = Math.min(pi, Math.max(0, jr.pages.length - 1)); };
-  await load();
-  app.innerHTML = `<div class="screen jr" style="--c:${d.c}">
-    ${bar('Arrange my photos', `Day ${n} · drag, drop and tap`, '#/book')}
-    <div class="ph-days">${DAYS.map(x => `<button class="${x.n === n ? 'on' : ''}" data-go="#/journey/${x.n}">Day ${x.n}</button>`).join('')}</div>
-    <div class="jr-main">
-      <div class="jr-stage" id="jrstage"><canvas id="jrc" width="${PAGE_W}" height="${PAGE_H}"></canvas><i class="jr-mark" id="jrmark" hidden></i><p class="jr-empty" id="jrempty" hidden></p></div>
-      <div class="jr-side">
-        <div class="jr-nav"><button class="btn ghost" id="jrprev" aria-label="Page before">◀</button><b id="jrpg"></b><button class="btn ghost" id="jrnext" aria-label="Next page">▶</button></div>
-        <button class="btn ghost small" id="jrreset">↩️ Start again</button>
-        <div class="jr-shelf" id="jrshelf"></div>
-      </div>
-    </div>
-  </div>`;
-  const cv = $('#jrc'), stage = $('#jrstage'), shelf = $('#jrshelf'), mark = $('#jrmark');
-  const paint = async () => {
-    const has = jr.pages.length > 0;
-    cv.hidden = !has; $('#jrempty').hidden = has; $('#jrempty').textContent = jr.shelf.length ? 'Tap a photo on the shelf to put it in your book! 👇' : 'No photos for this day yet. Take some with the camera! 📸';
-    $('#jrpg').textContent = has ? `${pi + 1} / ${jr.pages.length}` : ''; $('#jrprev').disabled = pi <= 0; $('#jrnext').disabled = pi >= jr.pages.length - 1; $('#jrreset').style.display = cu ? '' : 'none';
-    shelf.innerHTML = `<b>📦 Not in my book${jr.shelf.length ? ` (${jr.shelf.length})` : ''}</b><div class="jr-thumbs">${jr.shelf.map(i => `<button class="jr-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" draggable="false"></button>`).join('') || '<small>Drag a photo here to take it out.</small>'}</div>`;
-    if (!has) { page = null; return; }
-    page = { kind:'journey', d, blocks:jr.pages[pi], more:pi > 0 };
-    const c = await renderPage(page); cv.getContext('2d').drawImage(c, 0, 0);
-  };
-  // the page is as big as fits (on a sideways phone: as wide as fits, and the page scrolls)
-  const fit = () => { const w = stage.clientWidth, h = stage.clientHeight, tall = matchMedia('(orientation:landscape) and (max-height:500px)').matches, cw = tall ? w : Math.min(w, h * PAGE_W / PAGE_H); cv.style.width = Math.floor(cw) + 'px'; cv.style.height = Math.floor(cw * PAGE_H / PAGE_W) + 'px'; };
-  fit(); const ro = new ResizeObserver(fit); ro.observe(stage);   // the shelf growing or the phone turning changes the room for the page
-  await paint();
-  // every change: remember it, lay the day out again, show the page the photo landed on
-  const edit = async (fn, follow) => {
-    if (!cu || !cu.manual) cu = { manual:true, key:{}, place:{}, in:jr.order.filter(o => o.plain).map(o => o.id), out:[], big:(cu && cu.big) || [] };
-    fn(cu); await DB.kset('journey-' + n, cu); if (typeof Merge !== 'undefined') Merge.kick();
-    await load();
-    if (follow) { const k = jr.pages.findIndex(pg => pg.some(b => (b.cells || []).some(c => c.it.id === follow) || (b.it && b.it.id === follow))); if (k >= 0) pi = k; }
-    await paint();
-  };
-  const putNear = (id, target, after) => edit(c => {
-    const L = jr.order.filter(o => o.id !== id), k = L.findIndex(o => o.id === target);
-    c.out = c.out.filter(x => x !== id); if (!c.in.includes(id)) c.in.push(id);
-    if (k < 0) return;
-    const T = L[k], a = after ? T.t : (L[k - 1] ? L[k - 1].t : T.t - 2000), b = after ? (L[k + 1] ? L[k + 1].t : T.t + 2000) : T.t;
-    c.key[id] = (a + b) / 2; c.place[id] = { k:T.p.k, n:T.p.n, e:T.p.e };
-  }, id);
-  const takeOut = id => edit(c => { c.in = c.in.filter(x => x !== id); if (!c.out.includes(id)) c.out.push(id); delete c.key[id]; delete c.place[id]; });
-  const toggleBig = id => edit(c => { c.big = c.big.includes(id) ? c.big.filter(x => x !== id) : c.big.concat(id); }, id);
-  const toPage = (x, y) => { const r = cv.getBoundingClientRect(); return [(x - r.left) * PAGE_W / r.width, (y - r.top) * PAGE_H / r.height]; };
-  const hitAt = (x, y) => page && page.hits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h);
-  // where a dropped photo goes: beside the nearest photo on the page, on the side the finger is
-  const spot = (x, y) => {
-    if (!page || !page.hits.length) return null;
-    const near = page.hits.filter(h => h.id !== (drag && drag.id)).map(h => ({ h, dist:Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.max(h.y - y, 0, y - h.y - h.h) * 1.6) })).sort((a, b) => a.dist - b.dist)[0];
-    return near ? { id:near.h.id, after:x > near.h.x + near.h.w / 2, h:near.h } : null;
-  };
-  const overShelf = (x, y) => { const r = shelf.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
-  const overPage = (x, y) => { const r = cv.getBoundingClientRect(); return !cv.hidden && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
-  const begin = () => {
-    if (!pend) return; const it = its.find(i => i.id === pend.id); if (!it) { pend = null; return; }
-    const g = document.createElement('img'); g.className = 'jr-ghost'; g.src = blobURL(it); g.draggable = false; document.body.appendChild(g);
-    drag = { ...pend, g, moved:false }; pend = null; g.style.left = drag.x + 'px'; g.style.top = drag.y + 'px'; Sound.play('pop'); Hint.stop();
-  };
-  const down = (id, from, e) => {
-    pend = { id, from, x:e.clientX, y:e.clientY };
-    const scrolls = from === 'shelf' ? true : stage.scrollHeight > stage.clientHeight + 4;   // where a finger also scrolls, a photo is picked up by holding it
-    if (scrolls && e.pointerType === 'touch') hold = setTimeout(begin, 220); else begin();
-  };
-  cv.onpointerdown = e => { const h = hitAt(...toPage(e.clientX, e.clientY)); if (h) down(h.id, 'page', e); };
-  shelf.onpointerdown = e => { const t = e.target.closest('.jr-t'); if (t) down(t.dataset.id, 'shelf', e); };
-  const move = e => {
-    if (pend && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 10) { clearTimeout(hold); if (pend.from === 'shelf' && e.pointerType !== 'touch') begin(); else if (e.pointerType === 'touch') pend.tapOff = true; }
-    if (!drag) return;
-    drag.g.style.left = e.clientX + 'px'; drag.g.style.top = e.clientY + 'px';
-    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
-    const onShelf = overShelf(e.clientX, e.clientY); shelf.classList.toggle('over', onShelf && drag.from === 'page');
-    const s = !onShelf && drag.moved && overPage(e.clientX, e.clientY) ? spot(...toPage(e.clientX, e.clientY)) : null;
-    mark.hidden = !s;
-    if (s) { const r = cv.getBoundingClientRect(), sr = stage.getBoundingClientRect(), k = r.width / PAGE_W; mark.style.left = (r.left - sr.left + stage.scrollLeft + (s.h.x + (s.after ? s.h.w + 14 : -14)) * k - 4) + 'px'; mark.style.top = (r.top - sr.top + stage.scrollTop + s.h.y * k) + 'px'; mark.style.height = (s.h.h * k) + 'px'; }
-  };
-  const up = async e => {
-    clearTimeout(hold);
-    if (pend && !drag) { const p = pend; pend = null; if (p.tapOff) return; drag = { ...p, g:null, moved:false }; }   // a quick tap on a photo that needs holding to drag
-    if (!drag) return;
-    const dg = drag, x = e.clientX, y = e.clientY; if (dg.g) dg.g.remove(); mark.hidden = true; shelf.classList.remove('over');
-    const s = dg.moved && !overShelf(x, y) && overPage(x, y) ? spot(...toPage(x, y)) : null; drag = null;
-    if (!dg.moved) {
-      if (dg.from === 'page') { Sound.play('sparkle'); return toggleBig(dg.id); }
-      const last = page && page.hits[page.hits.length - 1]; Sound.play('sparkle'); return putNear(dg.id, last ? last.id : null, true);   // tap a shelf photo: onto this page
-    }
-    if (dg.from === 'page' && overShelf(x, y)) { Sound.play('boop'); return takeOut(dg.id); }
-    if (s) { Sound.play('drop'); return putNear(dg.id, s.id, s.after); }
-    if (dg.from === 'shelf' && overPage(x, y)) { Sound.play('drop'); return putNear(dg.id, null, true); }
-  };
-  const cancel = () => { clearTimeout(hold); pend = null; if (drag) { if (drag.g) drag.g.remove(); drag = null; } mark.hidden = true; shelf.classList.remove('over'); };
-  const noScroll = e => { if (drag) e.preventDefault(); };
-  document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cancel);
-  document.addEventListener('touchmove', noScroll, { passive:false });
-  $('#jrprev').onclick = () => { if (pi > 0) { pi--; Sound.play('pop'); paint(); } };
-  $('#jrnext').onclick = () => { if (pi < jr.pages.length - 1) { pi++; Sound.play('pop'); paint(); } };
-  $('#jrreset').onclick = async () => { if (!confirm('Put this day back the way Bao arranged it?')) return; await DB.kdel('journey-' + n); await load(); paint(); toast('↩️ Back to the start'); };
-  cleanup = () => { cancel(); ro.disconnect(); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cancel); document.removeEventListener('touchmove', noScroll); };
-  if (page && page.hits.length > 1 && Hint.fresh('journey-drag', 2)) {
-    const f = h => { const r = [(h.x + h.w / 2) / PAGE_W, (h.y + h.h / 2) / PAGE_H]; return Hint.pt('#jrc', r[0], r[1]); };
-    Hint.show([{ at:f(page.hits[0]), drag:f(page.hits[1]), label:'Drag a photo to move it' }, { at:f(page.hits[0]), label:'Tap to make it big' }], { key:'journey-drag' });
-  }
-};
-
 async function shareBlob(blob, filename) {
   const file = new File([blob], filename, { type:blob.type });
   if (navigator.canShare && navigator.canShare({ files:[file] })) {
@@ -2389,7 +2280,7 @@ routes.parent = async () => {
 // A box that scrolls on its own hides things. When one has more to show, it fades at the edge and a bouncing arrow appears;
 // tapping the arrow scrolls it along. (Dec 2026: the user found inner scrolling "a hidden function".)
 const ScrollCue = {
-  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card, .cam-row, .cam-tabs, .pl-list, .jr-thumbs, .jr-stage',
+  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card, .cam-row, .cam-tabs, .pl-list, .dy-grid, .dy-tabs',
   arrows: new Map(),
   tick() {
     const seen = new Set();
