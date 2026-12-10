@@ -304,7 +304,7 @@ routes.camera = async (n, id) => {
     const g = c.getContext('2d'); if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
     g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
     const blob = await canvasToBlob(c, 'image/jpeg', .88);
-    const it = await saveItem({ id: 'shot-' + uid(), day: n, type: 'shot', blob, w: c.width, h: c.height, name: `photo-${Date.now()}.jpg` });
+    const it = await saveItem({ id: 'shot-' + uid(), day: n, type: 'shot', blob, w: c.width, h: c.height, place: Place.now(), name: `photo-${Date.now()}.jpg` });
     lastShot = blobURL(it); shots++;
     if (!document.body.contains(stage)) return;
     paintCtrl(); const t = $('#cthumb'); if (t) { t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); }
@@ -359,7 +359,7 @@ routes.camera = async (n, id) => {
       Object.assign(edit, { blob, raw, w: W, h: H }, looks); await saveItem(edit);
       confetti(['✏️', '⭐', d.emoji, '💖']); toast('Changed! ✏️', 2200); Voice.say('Ooh, even better!');
     } else {
-      const item = await saveItem({ id: 'snap-' + uid(), day: n, type: 'snap', blob, raw, w: W, h: H, from: from.id, name: `fun-photo-${Date.now()}.jpg`, ...looks });
+      const item = await saveItem({ id: 'snap-' + uid(), day: n, type: 'snap', blob, raw, w: W, h: H, from: from.id, place: Place.of(from), at: from.created, name: `fun-photo-${Date.now()}.jpg`, ...looks });
       from.snapId = item.id; await DB.put(from);
       confetti(['📸', '⭐', d.emoji, '💖']); toast('Saved in your Memory Book! 📖', 2600);
       Voice.say(pick(['What a great photo!', 'Ooh, I love it!', 'That one goes in your book!']));
@@ -435,24 +435,31 @@ routes.photos = async (n, mode) => {
     ${bar('My photos', `Day ${n} · ${d.title}`, `#/day/${n}`)}
     <div class="ph-days">${DAYS.map(x => `<button class="${x.n === n ? 'on' : ''}" data-go="#/photos/${x.n}">Day ${x.n}</button>`).join('')}</div>
     ${shots.length > 1 ? `<div class="ph-tools">${choosing
-      ? `<p class="ph-tip" id="phtip">${mode === 'tidy' ? '' : 'Tap the photos you want to throw away.'}</p>`
+      ? `<p class="ph-tip" id="phtip">${mode === 'tidy' ? '' : 'Tap photos, then 🗑️ throw them away or 📍 say where they were taken.'}</p>`
       : `<button class="btn gold" id="phtidy">🧹 Tidy up</button><button class="btn ghost" id="phchoose">✅ Choose photos</button><span class="ph-count">${shots.length} photos</span>`}</div>` : ''}
     ${choosing ? '' : `<p class="ph-tip">${shots.length ? 'Tap a photo to ✨ decorate it for your book or 📮 make a stamp!' : 'No photos for this day yet.'}</p>`}
     <div class="ph-grid">
       ${choosing ? '' : `<button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button>`}
-      ${shots.map(i => `<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" loading="lazy">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}<i class="tick">✓</i></button>`).join('')}
+      ${shots.map((i, k) => { const pl = Place.of(i), first = !k || Place.of(shots[k - 1]).n !== pl.n;   // a little sign each time the place changes
+        return `${first ? `<h3 class="ph-place"><span>${pl.e}</span>${esc(pl.n)}<small>${Place.clock(i.created)}</small></h3>` : ''}<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" loading="lazy">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}<i class="tick">✓</i></button>`; }).join('')}
     </div>
-    ${choosing ? `<div class="ph-bar"><button class="btn ghost" id="phall">Choose all</button><button class="btn ghost" id="phcancel">Cancel</button><button class="btn red" id="phbin" disabled>🗑️ Throw away</button></div>` : ''}
+    ${choosing ? `<div class="ph-bar"><button class="btn ghost" id="phall">Choose all</button><button class="btn ghost" id="phcancel">Cancel</button><button class="btn ghost" id="phplace" disabled aria-label="Set the place of the chosen photos">📍<span> Place</span></button><button class="btn red" id="phbin" disabled>🗑️ Throw away</button></div>` : ''}
   </div>`;
   const paintPick = () => {
     $$('.ph-t[data-id]').forEach(b => b.classList.toggle('picked', pick.has(b.dataset.id)));
     const bin = $('#phbin'); if (!bin) return;
-    bin.disabled = !pick.size; bin.textContent = pick.size ? `🗑️ Throw away ${pick.size}` : '🗑️ Throw away';
+    bin.disabled = $('#phplace').disabled = !pick.size; bin.textContent = pick.size ? `🗑️ Throw away ${pick.size}` : '🗑️ Throw away';
     $('#phall').textContent = pick.size === shots.length ? 'Choose none' : 'Choose all';
   };
   if (choosing) {
     $$('.ph-t[data-id]').forEach(b => b.onclick = () => { const id = b.dataset.id; pick.has(id) ? pick.delete(id) : pick.add(id); Sound.play(pick.has(id) ? 'pop' : 'boop'); paintPick(); });
     $('#phcancel').onclick = () => go(`#/photos/${n}`);
+    $('#phplace').onclick = async () => {   // put many photos in the right place at once
+      const to = await Place.choose(n); if (!to) return;
+      for (const i of shots) if (pick.has(i.id)) { i.place = to; await DB.put(i); }
+      if (typeof Merge !== 'undefined') Merge.kick();
+      Sound.play('sparkle'); toast(`📍 ${pick.size} ${pick.size === 1 ? 'photo is' : 'photos are'} now at ${to.n}`); go(`#/photos/${n}`);
+    };
     $('#phall').onclick = () => { if (pick.size === shots.length) pick.clear(); else shots.forEach(i => pick.add(i.id)); paintPick(); };
     $('#phbin').onclick = async () => {
       const gone = shots.filter(i => pick.has(i.id)); if (!gone.length) return;
@@ -479,9 +486,11 @@ routes.photos = async (n, mode) => {
   $$('.ph-t[data-id]').forEach(b => b.onclick = () => {
     const it = shots.find(i => i.id === b.dataset.id); Sound.play('pop'); Hint.stop();
     const box = document.createElement('div'); box.className = 'ph-sheet';
+    const pl = Place.of(it);
     box.innerHTML = `<div class="ph-card"><img src="${blobURL(it)}" alt="">
       ${it.bao ? `<div class="ph-bao">${baoFig('wave')}<p>${esc(it.bao)}</p><button class="btn ghost small" data-a="hear" aria-label="Hear Bao again">🔊</button></div>` : ''}
       <div class="ph-acts">
+        <button class="ph-where" data-a="where"><span>${pl.e}</span><b>${esc(pl.n)}</b><small>${Place.clock(it.created)} · change</small></button>
         <button class="btn teal" data-a="dec">✨ ${it.snapId && snaps.has(it.snapId) ? 'Change my decorated photo' : 'Decorate for my book'}</button>
         <button class="btn gold" data-a="stamp">📮 Make a stamp</button>
         <div class="row"><button class="btn ghost small" data-a="del">🗑️ Throw away</button><span class="spacer"></span><button class="btn ghost small" data-a="x">Close</button></div>
@@ -491,6 +500,11 @@ routes.photos = async (n, mode) => {
       const a = e.target.closest('[data-a]'); if (!a && e.target !== box) return;
       const act = a ? a.dataset.a : 'x';
       if (act === 'hear') return Voice.say(it.bao);
+      if (act === 'where') {
+        const to = await Place.choose(n, Place.of(it)); if (!to) return;
+        it.place = to; await DB.put(it); if (typeof Merge !== 'undefined') Merge.kick();
+        box.remove(); Sound.play('sparkle'); toast(`📍 ${to.n}`); return render();
+      }
       if (act === 'del' && !confirm('Throw away this photo? (Stamps and decorated photos you made from it stay.)')) return;
       box.remove();
       if (act === 'dec') go(`#/camera/${n}/${it.id}`);

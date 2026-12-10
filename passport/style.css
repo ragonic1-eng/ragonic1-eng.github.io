@@ -1212,5 +1212,18 @@ body[data-screen="draw"] .draw-wrap .side > .tools:last-child{margin-right:92px}
 .ph-bar #phbin:disabled{opacity:.45}
 .ph-undo{position:fixed;left:50%;bottom:calc(18px + var(--safe-b,0px));transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:14px;background:#2b2b3a;color:#fff;padding:10px 10px 10px 20px;border-radius:40px;box-shadow:0 6px 20px rgba(0,0,0,.35);font-weight:700;font-size:17px;width:max-content;max-width:calc(100% - 24px)}
 .ph-undo .btn{min-height:56px;font-size:19px;padding:0 20px}
-@media (max-width:600px){.ph-grid{grid-template-columns:repeat(3,1fr);gap:8px}.ph-tools .btn{flex:1;font-size:17px;padding:0 10px}.ph-count{flex:1 1 100%;margin:0}.ph-bar .btn{font-size:16px;padding:0 10px}}
+@media (max-width:600px){.ph-bar #phplace span{display:none}.ph-bar{gap:6px}.ph-bar .btn{padding:0 8px!important}.ph-grid{grid-template-columns:repeat(3,1fr);gap:8px}.ph-tools .btn{flex:1;font-size:17px;padding:0 10px}.ph-count{flex:1 1 100%;margin:0}.ph-bar .btn{font-size:16px;padding:0 10px}}
 body:has(.photos.choosing) #buddy{display:none}
+/* places: a signpost in My photos each time the place changes, the place on a photo, and the list to change it */
+.ph-place{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:10px 2px 0;font-family:var(--display);font-size:22px;line-height:1.2}
+.ph-place span{flex:none;width:44px;height:44px;border-radius:50%;background:var(--c);display:grid;place-items:center;font-size:24px}
+.ph-place small{margin-left:auto;font-family:inherit;font-size:16px;font-weight:600;opacity:.6;white-space:nowrap}
+.ph-where{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 14px;border-radius:18px;background:#fff3d6;text-align:left;font-family:var(--display)}
+.ph-where span{font-size:28px}.ph-where b{flex:1;font-size:20px;line-height:1.2}.ph-where small{font-size:14px;opacity:.65;white-space:nowrap}
+.pl-sheet{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:12px}
+.pl-card{background:var(--paper,#fff);border-radius:22px;padding:16px;width:min(560px,100%);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;gap:12px}
+.pl-card h3{margin:0;font-family:var(--display);font-size:24px}
+.pl-list{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.pl-opt{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 14px;border-radius:16px;background:#f4ead6;font-family:var(--display);font-size:20px;text-align:left;line-height:1.2}
+.pl-opt span{flex:none;font-size:30px}.pl-opt.on{outline:4px solid var(--c,#1f8a8a);background:#fff}
+@media (orientation:landscape) and (max-height:500px){.ph-card{max-height:calc(100dvh - 24px)}.ph-acts{gap:8px;min-height:0;overflow:auto}.ph-acts>.btn{font-size:18px;padding:10px}.ph-where{min-height:48px;padding:4px 12px}.ph-where small{display:none}.pl-list{display:grid;grid-template-columns:1fr 1fr}}
