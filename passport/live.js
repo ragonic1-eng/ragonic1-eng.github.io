@@ -252,3 +252,84 @@ const Countdown = {
   },
 };
 Countdown.start();
+
+/* =========================================================== PLACES: where each photo was taken
+   Every photo keeps the NAME of the stop it was taken at (never coordinates), so My photos and the Memory Book can tell
+   the day's story in order. The name comes from this device's own location when a grown-up turned it on (the nearest
+   stop of today's plan), otherwise from the plan's clock. She or a grown-up can change it in My photos. */
+const Place = {
+  clockOf(ts) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date(ts)).map(x => [x.type, x.value]));
+    return { date:`${p.year}-${p.month}-${p.day}`, min:(+p.hour % 24) * 60 + +p.minute };
+  },
+  // The day's stops with their times (driving legs left out).
+  stops(date) {
+    const d = Live.trip && Live.trip.days.find(x => x.date === date); if (!d) return [];
+    let s = d.start; const out = [];
+    for (const c of d.cards) { const o = { start:s, end:s + c.duration }; s = o.end; if (c.category !== 'travel') { const n = Live.name(c); out.push({ ...o, k:c.id, n:n[0].toUpperCase() + n.slice(1), e:Live.emoji(c), pin:Live.pin(c) }); } }
+    return out;
+  },
+  // { k: id, n: name, e: emoji, how: 'gps' | 'plan' | 'pick' } for a moment in time; fix = this device's location just then, if known.
+  at(ts, fix) {
+    const { date, min } = this.clockOf(ts), stops = this.stops(date);
+    if (!stops.length) {   // no trip plan on this device: the town, from the small built-in plan
+      const day = DAYS.find(d => d.date === date); let id = fix && Where.near(fix.lat, fix.lng);
+      if (!id && day) id = PLAN[day.n].find(([until]) => min < until)[1];
+      if (!id) return null;
+      const how = fix ? 'gps' : 'plan';
+      return id === 'road' ? { k:'road', n:'On the road', e:'🚗', how } : id === 'sky' ? { k:'sky', n:'In the plane', e:'✈️', how } : { k:id, n:STOPS[id].name, e:'📍', how };
+    }
+    const tag = (s, how) => ({ k:s.k, n:s.n, e:s.e, how }), road = (s, how) => ({ k:'road-' + s.k, n:'On the way to ' + s.n, e:'🚗', how });
+    const cur = stops.find(s => s.start <= min && min < s.end), next = stops.find(s => s.start > min), prev = [...stops].reverse().find(s => s.end <= min);
+    if (fix) {
+      const km = s => s.pin ? Where.km(fix.lat, fix.lng, s.pin.lat, s.pin.lng) : 99;
+      if (cur && km(cur) < 1.2) return tag(cur, 'gps');
+      const best = stops.reduce((b, s) => km(s) < km(b) ? s : b);
+      if (km(best) < 1.2) return tag(best, 'gps');
+      if (cur && !cur.pin) return tag(cur, 'plan');   // a stop with no map pin (a restaurant picked on the day)
+      if (cur || next) return road(cur || next, 'gps');
+      return tag(prev, 'plan');
+    }
+    if (cur) return tag(cur, 'plan');
+    return prev && next ? road(next, 'plan') : tag(next || prev, 'plan');
+  },
+  now() { const f = Where.fix; return this.at(Date.now(), f && Date.now() - f.t < 5 * 60e3 ? f : null); },
+  // Decorated photos and stamps belong to the photo they were made from.
+  index(items) {
+    const m = new Map();
+    for (const i of items) if (i.type === 'shot') { if (i.snapId) m.set(i.snapId, i); if (i.stampId) m.set(i.stampId, i); }
+    for (const i of items) if (i.type === 'stamp' && i.photoId && m.has(i.id)) m.set(i.photoId, m.get(i.id));
+    return m;
+  },
+  time(it, idx) { const s = idx && idx.get(it.id); return (s && s.created) || it.at || it.created || 0; },
+  of(it, idx) {
+    const s = idx && idx.get(it.id); if (s) return this.of(s);
+    if (it.place) return it.place;
+    if (it.label && (it.type === 'stamp' || it.type === 'photo')) return { k:'label-' + it.label, n:it.label, e:'📍', how:'pick' };   // "Where are you?" from the Stamp Maker
+    return this.at(it.at || it.created || Date.now()) || { k:'none', n:'Somewhere in Taiwan', e:'📍', how:'plan' };
+  },
+  clock(ts) { const m = this.clockOf(ts).min; return Live.clock(m); },
+  // What she can choose from when the guess is wrong: the day's stops, then "in the car".
+  choices(n) {
+    const d = dayOf(n), seen = new Set(), out = [];
+    for (const s of this.stops(d.date)) if (!seen.has(s.n)) { seen.add(s.n); out.push({ k:s.k, n:s.n, e:s.e }); }
+    if (!out.length) d.places.forEach(p => out.push({ k:'label-' + p, n:p, e:'📍' }));
+    out.push({ k:'road', n:'In the car', e:'🚗' });
+    return out;
+  },
+  // A full-screen list of big buttons; gives back the chosen place, or null.
+  choose(n, current) {
+    return new Promise(res => {
+      const box = document.createElement('div'); box.className = 'pl-sheet';
+      box.innerHTML = `<div class="pl-card"><h3>📍 Where was this?</h3><div class="pl-list">${this.choices(n).map((c, i) => `<button class="pl-opt${current && current.n === c.n ? ' on' : ''}" data-i="${i}"><span>${c.e}</span>${esc(c.n)}</button>`).join('')}</div><button class="btn ghost" data-x>Cancel</button></div>`;
+      document.body.appendChild(box);
+      const list = this.choices(n);
+      box.onclick = e => {
+        const o = e.target.closest('.pl-opt'), x = e.target.closest('[data-x]') || e.target === box;
+        if (!o && !x) return;
+        box.remove(); res(o ? { ...list[+o.dataset.i], how:'pick' } : null);
+      };
+      const on = box.querySelector('.pl-opt.on'); if (on) on.scrollIntoView({ block:'center' });
+    });
+  },
+};
