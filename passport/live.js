@@ -232,7 +232,7 @@ routes.live = async () => {
 /* The countdown pill: on every screen while we're driving, so "how many minutes more?" is always one look away.
    Tapping it opens the Live Trip Map. It hides on the map itself and on drawing and game screens. */
 const Countdown = {
-  QUIET: ['live', 'parent', 'draw', 'board', 'stamp', 'journal', 'guard', 'camera'],
+  QUIET: ['live', 'parent', 'draw', 'board', 'stamp', 'journal', 'guard', 'camera', 'journey'],
   paint() {
     let b = $('#lv-pill');
     if (!b) { b = document.createElement('button'); b.id = 'lv-pill'; b.hidden = true; b.onclick = () => go('#/live'); document.body.append(b); }

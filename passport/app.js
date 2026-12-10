@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v51';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v52';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1132,7 +1132,7 @@ async function bookPages() {
     if (!its.length) continue;
     const jr = await journeyOf(d, its);
     pages.push({ kind:'divider', d, route:jr.route });
-    jr.pages.forEach((blocks, k) => pages.push({ kind:'journey', d, blocks, more:k > 0, label:'My journey' }));
+    jr.pages.forEach((blocks, k) => pages.push({ kind:'journey', d, blocks, more:k > 0, k, label:'My journey ✂️' }));
     const draws = its.filter(i => i.type === 'drawing');
     for (const it of draws) if (!it.w) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
     for (let k = 0; k < draws.length;) {   // wide drawings share a page two by two
@@ -1151,17 +1151,20 @@ async function bookPages() {
    In: decorated photos, photos Bao talked about, stamps (when there is no sticker page) and Stamp Maker photos.
    A place with fewer than three of those is filled up with her plain photos from there, so no stop is left out. */
 const JR = { X0:180, W:PAGE_W - 180 - 70, TOP:320, BOT:PAGE_H - 110, GAP:28, HEAD:104, TRAIL:100, SIDE:330 };
-async function journeyOf(d, its) {
+async function journeyOf(d, its, cu) {
+  if (cu === undefined) cu = await DB.kget('journey-' + d.n);   // what she arranged herself (Arrange my photos), if anything
+  const C = cu || {}, inn = new Set(C.in || []), out = new Set(C.out || []), bigs = new Set(C.big || []), keyOf = C.key || {}, placeOf = C.place || {};
   const idx = Place.index(its), board = its.some(i => i.type === 'board'), live = new Set(its.map(i => i.id));
-  const main = i => i.type === 'snap' || (i.type === 'shot' && i.bao) || (i.type === 'stamp' && !board) || (i.type === 'photo' && board);
-  const plain = i => i.type === 'shot' && !i.bao && !(i.snapId && live.has(i.snapId)) && !(i.stampId && live.has(i.stampId));
-  const ents = its.filter(i => main(i) || plain(i)).map(it => ({ it, t:Place.time(it, idx), p:Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
+  const main0 = i => i.type === 'snap' || (i.type === 'shot' && i.bao) || (i.type === 'stamp' && !board) || (i.type === 'photo' && board);
+  const plain0 = i => i.type === 'shot' && !i.bao && !(i.snapId && live.has(i.snapId)) && !(i.stampId && live.has(i.stampId));
+  const cand = its.filter(i => main0(i) || plain0(i)), plain = i => plain0(i) && !inn.has(i.id);
+  const ents = cand.filter(i => !out.has(i.id) && !(C.manual && plain(i))).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:placeOf[it.id] || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
   const secs = [];
   for (const e of ents) { const s = secs[secs.length - 1]; if (s && s.p.n === e.p.n) s.all.push(e); else secs.push({ p:e.p, t:e.t, all:[e] }); }
   for (const s of secs) {
     const keep = s.all.filter(e => !e.plain), extra = s.all.filter(e => e.plain), want = Math.min(extra.length, Math.max(0, 3 - keep.length));
     for (let k = 0; k < want; k++) keep.push(extra[Math.floor((k + .5) * extra.length / want)]);   // spread over her time there
-    s.items = keep.sort((a, b) => a.t - b.t).map(e => e.it);
+    s.ents = keep.sort((a, b) => a.t - b.t); s.items = s.ents.map(e => e.it);
     for (const it of s.items) if (!it.w || !it.h) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
   }
   // Blocks: a signpost, then rows of photos that fill the page width (2 wide photos or 3 tall ones in a row).
@@ -1186,6 +1189,7 @@ async function journeyOf(d, its) {
         continue;
       }
       const a = ar(it);
+      if (bigs.has(it.id)) { flush(true); const h = Math.min(JR.W / a, 640); blocks.push({ kind:'row', h, sec:s, cells:[{ it, w:a * h }] }); continue; }   // a photo she made big
       if (row.length && (JR.W - JR.GAP * row.length) / (sum + a) < 330) flush(false);
       row.push(it); sum += a;
       if ((JR.W - JR.GAP * (row.length - 1)) / sum <= 390) flush(false);
@@ -1213,11 +1217,12 @@ async function journeyOf(d, its) {
     for (const b of pg) { if (soft(b) && k < 1) { b.h *= k; b.cells = b.cells.map(c => ({ ...c, w:c.w * k })); } b.y = y; y += b.h + JR.GAP + (b.kind === 'head' ? 0 : spare); }
   }
   const route = []; for (const s of secs) if (s.p.e !== '🚗' && !route.includes(s.p.n)) route.push(s.p.n);
-  return { pages, route:route.slice(0, 8) };
+  const order = secs.flatMap(s => s.ents.map(e => ({ id:e.it.id, t:e.t, p:s.p, plain:e.plain }))), shown = new Set(order.map(o => o.id));
+  return { pages, route:route.slice(0, 8), order, shelf:cand.filter(i => !shown.has(i.id)).sort((a, b) => Place.time(a, idx) - Place.time(b, idx)) };
 }
 async function drawJourney(ctx, p) {
   const d = p.d, B = p.blocks, last = B[B.length - 1];
-  dayHeader(ctx, d, p.more ? 'My journey goes on…' : 'My journey');
+  dayHeader(ctx, d, p.more ? 'My journey goes on…' : 'My journey'); p.hits = [];
   // the trail down the side, from signpost to signpost
   ctx.save(); ctx.strokeStyle = d.c; ctx.globalAlpha = .55; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.setLineDash([2, 22]);
   ctx.beginPath(); ctx.moveTo(JR.TRAIL, JR.TOP + 20); ctx.lineTo(JR.TRAIL, last.y + last.h); ctx.stroke(); ctx.restore();
@@ -1247,11 +1252,13 @@ async function drawJourney(ctx, p) {
           ctx.shadowColor = 'transparent'; drawCover(ctx, img, -c.w / 2 + 12, -b.h / 2 + 12, c.w - 24, b.h - 24);
         }
         ctx.restore();
+        p.hits.push({ id:c.it.id, x, y:b.y, w:c.w, h:b.h });
         if (c === b.cells[0] && c.it.type !== 'stamp') tape(ctx, x + c.w / 2 - 70, b.y - 16, 140, 38, rot * 6, d.c);
         x += c.w + JR.GAP;
       }
     } else {
       const img = await blobToImage(b.it.blob), bx = JR.X0 + b.pw + 60, bw = JR.W - b.pw - 60, bh = b.lines.length * 46 + 100;
+      p.hits.push({ id:b.it.id, x:JR.X0, y:b.y, w:b.pw, h:b.ph });
       ctx.save(); ctx.translate(JR.X0 + b.pw / 2, b.y + b.ph / 2); ctx.rotate(-.014);
       ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6; ctx.fillStyle = '#fff'; ctx.fillRect(-b.pw / 2, -b.ph / 2, b.pw, b.ph);
       ctx.shadowColor = 'transparent'; drawCover(ctx, img, -b.pw / 2 + 12, -b.ph / 2 + 12, b.pw - 24, b.ph - 24); ctx.restore();
@@ -1390,12 +1397,16 @@ routes.book = async () => {
     ${bar('My Memory Book', `${pages.length} pages so far — it grows every day!`)}
     <div class="book-actions">
       <button class="btn" id="pdf">📕 Make my PDF book</button>
+      <button class="btn teal" id="arr">✂️ Arrange my photos</button>
       <span class="note" id="pdfnote">Keeps forever: save it to OneDrive or Files.</span>
     </div>
     <div class="progress" id="prog" hidden><i></i></div>
     <div class="pages" id="pages">${pages.map((p, i) => `<div class="page-th" data-i="${i}"><canvas></canvas><span>${i + 1}${p.label ? ' · ' + p.label : ''}</span></div>`).join('')}</div>
   </div>`;
   let alive = true; cleanup = () => alive = false;
+  const firstJ = pages.find(p => p.kind === 'journey' && p.d.n === taipeiToday()) || pages.find(p => p.kind === 'journey');
+  $('#arr').onclick = () => go(`#/journey/${firstJ ? firstJ.d.n : taipeiToday() || 1}`);
+  $$('.page-th').forEach(t => { const p = pages[+t.dataset.i]; if (p.kind === 'journey') { t.classList.add('tap'); t.onclick = () => go(`#/journey/${p.d.n}/${p.k}`); } });   // tap a journey page to arrange it
   (async () => { // thumbnails, one at a time
     for (let i = 0; i < pages.length && alive; i++) {
       const full = await renderPage(pages[i]); if (!alive) return;
@@ -1421,6 +1432,118 @@ routes.book = async () => {
     $('#share').onclick = () => shareBlob(blob, 'Taiwan-Memory-Book-2026.pdf');
   };
 };
+/* =========================================================== ARRANGE MY PHOTOS: her own Memory Book pages
+   The day's journey page, one page at a time, as it will print. She drags a photo to a new spot (or another place),
+   drags it onto the shelf to take it out, taps a shelf photo to put it in, and taps a photo to make it big.
+   What she did is kept in 'journey-N'; once she has arranged a day, the app stops adding plain photos by itself. */
+routes.journey = async (n, pg) => {
+  n = dayOf(n) ? n : (taipeiToday() || 1); const d = dayOf(n);
+  let its, cu, jr, pi = Math.max(0, +pg || 0), page = null, drag = null, pend = null, hold = null;
+  const load = async () => { its = await DB.byDay(n); cu = (await DB.kget('journey-' + n)) || null; jr = await journeyOf(d, its, cu); pi = Math.min(pi, Math.max(0, jr.pages.length - 1)); };
+  await load();
+  app.innerHTML = `<div class="screen jr" style="--c:${d.c}">
+    ${bar('Arrange my photos', `Day ${n} · drag, drop and tap`, '#/book')}
+    <div class="ph-days">${DAYS.map(x => `<button class="${x.n === n ? 'on' : ''}" data-go="#/journey/${x.n}">Day ${x.n}</button>`).join('')}</div>
+    <div class="jr-main">
+      <div class="jr-stage" id="jrstage"><canvas id="jrc" width="${PAGE_W}" height="${PAGE_H}"></canvas><i class="jr-mark" id="jrmark" hidden></i><p class="jr-empty" id="jrempty" hidden></p></div>
+      <div class="jr-side">
+        <div class="jr-nav"><button class="btn ghost" id="jrprev" aria-label="Page before">◀</button><b id="jrpg"></b><button class="btn ghost" id="jrnext" aria-label="Next page">▶</button></div>
+        <button class="btn ghost small" id="jrreset">↩️ Start again</button>
+        <div class="jr-shelf" id="jrshelf"></div>
+      </div>
+    </div>
+  </div>`;
+  const cv = $('#jrc'), stage = $('#jrstage'), shelf = $('#jrshelf'), mark = $('#jrmark');
+  const paint = async () => {
+    const has = jr.pages.length > 0;
+    cv.hidden = !has; $('#jrempty').hidden = has; $('#jrempty').textContent = jr.shelf.length ? 'Tap a photo on the shelf to put it in your book! 👇' : 'No photos for this day yet. Take some with the camera! 📸';
+    $('#jrpg').textContent = has ? `${pi + 1} / ${jr.pages.length}` : ''; $('#jrprev').disabled = pi <= 0; $('#jrnext').disabled = pi >= jr.pages.length - 1; $('#jrreset').style.display = cu ? '' : 'none';
+    shelf.innerHTML = `<b>📦 Not in my book${jr.shelf.length ? ` (${jr.shelf.length})` : ''}</b><div class="jr-thumbs">${jr.shelf.map(i => `<button class="jr-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" draggable="false"></button>`).join('') || '<small>Drag a photo here to take it out.</small>'}</div>`;
+    if (!has) { page = null; return; }
+    page = { kind:'journey', d, blocks:jr.pages[pi], more:pi > 0 };
+    const c = await renderPage(page); cv.getContext('2d').drawImage(c, 0, 0);
+  };
+  // the page is as big as fits (on a sideways phone: as wide as fits, and the page scrolls)
+  const fit = () => { const w = stage.clientWidth, h = stage.clientHeight, tall = matchMedia('(orientation:landscape) and (max-height:500px)').matches, cw = tall ? w : Math.min(w, h * PAGE_W / PAGE_H); cv.style.width = Math.floor(cw) + 'px'; cv.style.height = Math.floor(cw * PAGE_H / PAGE_W) + 'px'; };
+  fit(); const ro = new ResizeObserver(fit); ro.observe(stage);   // the shelf growing or the phone turning changes the room for the page
+  await paint();
+  // every change: remember it, lay the day out again, show the page the photo landed on
+  const edit = async (fn, follow) => {
+    if (!cu || !cu.manual) cu = { manual:true, key:{}, place:{}, in:jr.order.filter(o => o.plain).map(o => o.id), out:[], big:(cu && cu.big) || [] };
+    fn(cu); await DB.kset('journey-' + n, cu); if (typeof Merge !== 'undefined') Merge.kick();
+    await load();
+    if (follow) { const k = jr.pages.findIndex(pg => pg.some(b => (b.cells || []).some(c => c.it.id === follow) || (b.it && b.it.id === follow))); if (k >= 0) pi = k; }
+    await paint();
+  };
+  const putNear = (id, target, after) => edit(c => {
+    const L = jr.order.filter(o => o.id !== id), k = L.findIndex(o => o.id === target);
+    c.out = c.out.filter(x => x !== id); if (!c.in.includes(id)) c.in.push(id);
+    if (k < 0) return;
+    const T = L[k], a = after ? T.t : (L[k - 1] ? L[k - 1].t : T.t - 2000), b = after ? (L[k + 1] ? L[k + 1].t : T.t + 2000) : T.t;
+    c.key[id] = (a + b) / 2; c.place[id] = { k:T.p.k, n:T.p.n, e:T.p.e };
+  }, id);
+  const takeOut = id => edit(c => { c.in = c.in.filter(x => x !== id); if (!c.out.includes(id)) c.out.push(id); delete c.key[id]; delete c.place[id]; });
+  const toggleBig = id => edit(c => { c.big = c.big.includes(id) ? c.big.filter(x => x !== id) : c.big.concat(id); }, id);
+  const toPage = (x, y) => { const r = cv.getBoundingClientRect(); return [(x - r.left) * PAGE_W / r.width, (y - r.top) * PAGE_H / r.height]; };
+  const hitAt = (x, y) => page && page.hits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h);
+  // where a dropped photo goes: beside the nearest photo on the page, on the side the finger is
+  const spot = (x, y) => {
+    if (!page || !page.hits.length) return null;
+    const near = page.hits.filter(h => h.id !== (drag && drag.id)).map(h => ({ h, dist:Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.max(h.y - y, 0, y - h.y - h.h) * 1.6) })).sort((a, b) => a.dist - b.dist)[0];
+    return near ? { id:near.h.id, after:x > near.h.x + near.h.w / 2, h:near.h } : null;
+  };
+  const overShelf = (x, y) => { const r = shelf.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+  const overPage = (x, y) => { const r = cv.getBoundingClientRect(); return !cv.hidden && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+  const begin = () => {
+    if (!pend) return; const it = its.find(i => i.id === pend.id); if (!it) { pend = null; return; }
+    const g = document.createElement('img'); g.className = 'jr-ghost'; g.src = blobURL(it); g.draggable = false; document.body.appendChild(g);
+    drag = { ...pend, g, moved:false }; pend = null; g.style.left = drag.x + 'px'; g.style.top = drag.y + 'px'; Sound.play('pop'); Hint.stop();
+  };
+  const down = (id, from, e) => {
+    pend = { id, from, x:e.clientX, y:e.clientY };
+    const scrolls = from === 'shelf' ? true : stage.scrollHeight > stage.clientHeight + 4;   // where a finger also scrolls, a photo is picked up by holding it
+    if (scrolls && e.pointerType === 'touch') hold = setTimeout(begin, 220); else begin();
+  };
+  cv.onpointerdown = e => { const h = hitAt(...toPage(e.clientX, e.clientY)); if (h) down(h.id, 'page', e); };
+  shelf.onpointerdown = e => { const t = e.target.closest('.jr-t'); if (t) down(t.dataset.id, 'shelf', e); };
+  const move = e => {
+    if (pend && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 10) { clearTimeout(hold); if (pend.from === 'shelf' && e.pointerType !== 'touch') begin(); else if (e.pointerType === 'touch') pend.tapOff = true; }
+    if (!drag) return;
+    drag.g.style.left = e.clientX + 'px'; drag.g.style.top = e.clientY + 'px';
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
+    const onShelf = overShelf(e.clientX, e.clientY); shelf.classList.toggle('over', onShelf && drag.from === 'page');
+    const s = !onShelf && drag.moved && overPage(e.clientX, e.clientY) ? spot(...toPage(e.clientX, e.clientY)) : null;
+    mark.hidden = !s;
+    if (s) { const r = cv.getBoundingClientRect(), sr = stage.getBoundingClientRect(), k = r.width / PAGE_W; mark.style.left = (r.left - sr.left + stage.scrollLeft + (s.h.x + (s.after ? s.h.w + 14 : -14)) * k - 4) + 'px'; mark.style.top = (r.top - sr.top + stage.scrollTop + s.h.y * k) + 'px'; mark.style.height = (s.h.h * k) + 'px'; }
+  };
+  const up = async e => {
+    clearTimeout(hold);
+    if (pend && !drag) { const p = pend; pend = null; if (p.tapOff) return; drag = { ...p, g:null, moved:false }; }   // a quick tap on a photo that needs holding to drag
+    if (!drag) return;
+    const dg = drag, x = e.clientX, y = e.clientY; if (dg.g) dg.g.remove(); mark.hidden = true; shelf.classList.remove('over');
+    const s = dg.moved && !overShelf(x, y) && overPage(x, y) ? spot(...toPage(x, y)) : null; drag = null;
+    if (!dg.moved) {
+      if (dg.from === 'page') { Sound.play('sparkle'); return toggleBig(dg.id); }
+      const last = page && page.hits[page.hits.length - 1]; Sound.play('sparkle'); return putNear(dg.id, last ? last.id : null, true);   // tap a shelf photo: onto this page
+    }
+    if (dg.from === 'page' && overShelf(x, y)) { Sound.play('boop'); return takeOut(dg.id); }
+    if (s) { Sound.play('drop'); return putNear(dg.id, s.id, s.after); }
+    if (dg.from === 'shelf' && overPage(x, y)) { Sound.play('drop'); return putNear(dg.id, null, true); }
+  };
+  const cancel = () => { clearTimeout(hold); pend = null; if (drag) { if (drag.g) drag.g.remove(); drag = null; } mark.hidden = true; shelf.classList.remove('over'); };
+  const noScroll = e => { if (drag) e.preventDefault(); };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cancel);
+  document.addEventListener('touchmove', noScroll, { passive:false });
+  $('#jrprev').onclick = () => { if (pi > 0) { pi--; Sound.play('pop'); paint(); } };
+  $('#jrnext').onclick = () => { if (pi < jr.pages.length - 1) { pi++; Sound.play('pop'); paint(); } };
+  $('#jrreset').onclick = async () => { if (!confirm('Put this day back the way Bao arranged it?')) return; await DB.kdel('journey-' + n); await load(); paint(); toast('↩️ Back to the start'); };
+  cleanup = () => { cancel(); ro.disconnect(); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cancel); document.removeEventListener('touchmove', noScroll); };
+  if (page && page.hits.length > 1 && Hint.fresh('journey-drag', 2)) {
+    const f = h => { const r = [(h.x + h.w / 2) / PAGE_W, (h.y + h.h / 2) / PAGE_H]; return Hint.pt('#jrc', r[0], r[1]); };
+    Hint.show([{ at:f(page.hits[0]), drag:f(page.hits[1]), label:'Drag a photo to move it' }, { at:f(page.hits[0]), label:'Tap to make it big' }], { key:'journey-drag' });
+  }
+};
+
 async function shareBlob(blob, filename) {
   const file = new File([blob], filename, { type:blob.type });
   if (navigator.canShare && navigator.canShare({ files:[file] })) {
@@ -2266,7 +2389,7 @@ routes.parent = async () => {
 // A box that scrolls on its own hides things. When one has more to show, it fades at the edge and a bouncing arrow appears;
 // tapping the arrow scrolls it along. (Dec 2026: the user found inner scrolling "a hidden function".)
 const ScrollCue = {
-  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card, .cam-row, .cam-tabs, .pl-list',
+  SEL: '.tray, .tray .grid, .side, .road-col, .thumbs, .g-panel, .pp-card, .cam-row, .cam-tabs, .pl-list, .jr-thumbs, .jr-stage',
   arrows: new Map(),
   tick() {
     const seen = new Set();
