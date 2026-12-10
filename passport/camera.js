@@ -63,6 +63,30 @@ const Cam = {
   // a phone gets a full-screen camera; the iPad keeps the picture beside the buttons
   phone: () => matchMedia('(max-width:600px) and (orientation:portrait), (orientation:landscape) and (max-height:520px)').matches,
   day() { const t = taipeiToday(); if (t) return t; return taipeiDate() < DAYS[0].date ? 1 : DAYS.length; },
+  // Phones can save HEIC pictures ("High efficiency pictures"), which the browser cannot open.
+  heic: f => /hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || ''),
+  told(ok, bad) {   // say how many photos came in, and why any did not
+    Sound.play(ok ? 'drop' : 'boop');
+    const added = ok ? `📸 ${ok > 1 ? ok + ' photos' : 'Photo'} added to My photos. ` : '';
+    if (!bad.length) return toast(added, 2000);
+    toast(added + (bad.some(Cam.heic)
+      ? `${bad.length > 1 ? bad.length + ' photos are' : 'That photo is'} a HEIC picture the app can't open. In the phone's Camera settings, turn off "High efficiency pictures" and take it again.`
+      : `${bad.length > 1 ? bad.length + ' photos' : 'That photo'} didn't open. Try another one.`), 8000);
+  },
+  async add(files, n) {   // photos from the phone's or iPad's own gallery join that day's photos
+    const bad = []; let ok = 0;
+    for (const file of files) {
+      try {
+        const img = await blobToImage(file), w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, 2400 / Math.max(w, h));
+        const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const blob = await canvasToBlob(c, 'image/jpeg', .88); if (!blob) throw new Error('blob');
+        await saveItem({ id: 'shot-' + uid(), day: n, type: 'shot', blob, w: c.width, h: c.height, place: Place.now(), name: `photo-${Date.now()}.jpg` });
+        ok++;
+      } catch (_) { bad.push(file); }
+    }
+    Cam.told(ok, bad); return ok;
+  },
 };
 
 routes.camera = async (n, id) => {
@@ -350,9 +374,9 @@ routes.camera = async (n, id) => {
     const inp = $(sel); inp.value = '';
     inp.multiple = sel === '#pick-input';
     inp.onchange = async () => {   // photos from the iPad join today's photos too
-      const files = [...(inp.files || [])]; inp.multiple = false;
-      for (const file of files) { try { const img = await blobToImage(file); await keepShot(img, img.naturalWidth || img.width, img.naturalHeight || img.height, false); } catch (_) {} }
-      if (files.length) { Sound.play('drop'); toast(`📸 ${files.length > 1 ? files.length + ' photos' : 'Photo'} added to My photos`, 2000); }
+      const files = [...(inp.files || [])], bad = []; inp.multiple = false;
+      for (const file of files) { try { const img = await blobToImage(file); await keepShot(img, img.naturalWidth || img.width, img.naturalHeight || img.height, false); } catch (_) { bad.push(file); } }
+      if (files.length) Cam.told(files.length - bad.length, bad);
     };
     inp.click();
   };
@@ -457,7 +481,7 @@ routes.photos = async (n, mode) => {
       : `<button class="btn gold" id="phtidy">🧹 Tidy up</button><button class="btn ghost" id="phchoose">✅ Choose photos</button><span class="ph-count">${shots.length} photos</span>`}</div>` : ''}
     ${choosing ? '' : `<p class="ph-tip">${shots.length ? 'Tap a photo to ✨ decorate it for your book or 📮 make a stamp!' : 'No photos for this day yet.'}</p>`}
     <div class="ph-grid">
-      ${choosing ? '' : `<button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button>`}
+      ${choosing ? '' : `<button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button><button class="ph-t cam" id="phadd" aria-label="Add photos from the gallery"><span>🖼️</span><small>Add photos</small></button>`}
       ${shots.map((i, k) => { const pl = Place.of(i), first = !k || Place.of(shots[k - 1]).n !== pl.n;   // a little sign each time the place changes
         return `${first ? `<h3 class="ph-place"><span>${pl.e}</span>${esc(pl.n)}<small>${Place.clock(i.created)}</small></h3>` : ''}<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" loading="lazy">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}<i class="tick">✓</i></button>`; }).join('')}
     </div>
@@ -499,6 +523,11 @@ routes.photos = async (n, mode) => {
     cleanup = () => { const u = $('.ph-undo'); if (u && u.dataset.day != n) u.remove(); };
     return;
   }
+  $('#phadd').onclick = () => {   // photos taken with the phone's own camera app
+    const inp = $('#pick-input'); inp.value = ''; inp.multiple = true;
+    inp.onchange = async () => { const files = [...(inp.files || [])]; inp.multiple = false; if (files.length && await Cam.add(files, n) && location.hash.startsWith('#/photos')) routes.photos(n); };
+    inp.click();
+  };
   const t = $('#phtidy'); if (t) t.onclick = () => { Sound.play('sparkle'); go(`#/photos/${n}/tidy`); };
   const c = $('#phchoose'); if (c) c.onclick = () => { Sound.play('pop'); go(`#/photos/${n}/choose`); };
   $$('.ph-t[data-id]').forEach(b => b.onclick = () => {
