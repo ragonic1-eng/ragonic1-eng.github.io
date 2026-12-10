@@ -9,7 +9,7 @@
    - Progress (badges, stars, stickers seen, Bao's notes) only ever grows: the best of both devices. */
 const Merge = {
   busy: false, last: null, again: false,
-  ONCE: /^(journal|board|bingo)-\d+$/,                       // one per day: fixed id, with its saved state under the same name
+  ONCE: /^(journal|board|bingo|journey)-\d+$/,                       // one per day: fixed id, with its saved state under the same name
   GROW: /^(badge-\d+|guard7|guard-open|book-seen|stk-seen|match-best|promises|bao-likes)$/,
   skip: id => id === 'book' || id.startsWith('kv-'),         // the PDF is made again from the pieces
   async server() {
