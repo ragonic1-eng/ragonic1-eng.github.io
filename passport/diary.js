@@ -53,7 +53,7 @@ routes.journey = async (n, pg) => {
   let tool = (await DB.kget('diary-tool')) || 'photos', tab = (await DB.kget('diary-tab')) || 'taiwan';
   const hist = [];
   const load = async () => {
-    its = await DB.byDay(n); cu = (await DB.kget('journey-' + n)) || null; jr = await journeyOf(d, its, cu);
+    its = await DB.byDay(n); cu = (await DB.kget('journey-' + n)) || null; if (cu && cu.reset) cu = null; jr = await journeyOf(d, its, cu);
     pi = Math.min(pi, Math.max(0, jr.pages.length - 1));
     if (cu && cu.stk) { const last = Math.max(0, jr.pages.length - 1); for (const k of Object.keys(cu.stk)) if (+k > last) { cu.stk[last] = (cu.stk[last] || []).concat(cu.stk[k]); delete cu.stk[k]; } }   // stickers of a page that is gone go to the last page
   };
@@ -131,7 +131,7 @@ routes.journey = async (n, pg) => {
         ${cu ? '<button class="btn ghost small" id="jrreset">🔄 Start this day again</button>' : ''}`;
       const r = $('#jrreset'); if (r) r.onclick = async () => {
         if (!confirm('Put this day back the way Bao arranged it? Your stickers go too. (Undo brings it back.)')) return;
-        hist.push(JSON.stringify(cu)); await DB.kdel('journey-' + n); await load(); sel = null; await paintPage(); paintDrawer(); toast('🔄 Back to the start');
+        hist.push(JSON.stringify(cu)); cu = null; await save(); await load(); sel = null; await paintPage(); paintDrawer(); toast('🔄 Back to the start');
       };
     } else {
       const tabs = tool === 'stickers' ? await Diary.tabs() : []; if (tool === 'stickers' && !tabs.some(t => t[0] === tab)) tab = 'taiwan';
@@ -148,7 +148,8 @@ routes.journey = async (n, pg) => {
   };
 
   /* ---- changes (each one can be undone) */
-  const save = async () => { if (cu) await DB.kset('journey-' + n, cu); else await DB.kdel('journey-' + n); if (typeof Merge !== 'undefined') Merge.kick(); };
+  // Every save is dated, so the newest edit wins on the family's other device too (a cleared page is saved as a dated 'reset').
+  const save = async () => { if (cu) cu.at = Date.now(); await DB.kset('journey-' + n, cu || { reset: true, at: Date.now() }); if (typeof Merge !== 'undefined') Merge.kick(); };
   const findPage = id => jr.pages.findIndex(p => p.some(b => (b.cells || []).some(c => c.it.id === id) || (b.it && b.it.id === id)));
   const editPhotos = async (fn, follow) => {
     hist.push(JSON.stringify(cu));

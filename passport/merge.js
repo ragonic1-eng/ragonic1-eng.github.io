@@ -106,7 +106,7 @@ const Merge = {
       for (const k of keys) if (typeof k === 'string') { if (this.GROW.test(k)) mineKv.grow[k] = await DB.kget(k); else if (this.ONCE.test(k)) mineKv.once[k] = await DB.kget(k); }
       for (const t of theirs) {
         for (const [k, v] of Object.entries(t.grow || {})) if (this.GROW.test(k)) { const best = this.grow(k, mineKv.grow[k], v); if (JSON.stringify(best) !== JSON.stringify(mineKv.grow[k])) { mineKv.grow[k] = best; await DB.kset(k, best); } }
-        for (const [k, v] of Object.entries(t.once || {})) if (this.ONCE.test(k) && mineKv.once[k] === undefined) { mineKv.once[k] = v; await DB.kset(k, v); }   // a page she started there and not here
+        for (const [k, v] of Object.entries(t.once || {})) if (this.ONCE.test(k) && (mineKv.once[k] === undefined || this.newer(k, v, mineKv.once[k]))) { mineKv.once[k] = v; await DB.kset(k, v); }   // a page she started there and not here, or a diary page she changed there later
       }
       // 3. Send what this device made (or changed) that the storage doesn't have yet.
       const items = (await DB.all()).filter(i => !this.skip(i.id) && /^[A-Za-z0-9_-]{1,64}$/.test(i.id) && Number.isFinite(i.updated));
@@ -131,6 +131,8 @@ const Merge = {
     } finally { this.busy = false; if (this.again) { this.again = false; this.kick(3000); } }
     return this.last;
   },
+  // Diary pages (journey-N) carry the time of their last edit: the newest one wins on every device.
+  newer: (k, theirs, mine) => /^journey-/.test(k) && Number.isFinite(theirs?.at) && theirs.at > (Number.isFinite(mine?.at) ? mine.at : 0),
   async statusText() {
     const room = await DB.kget('bao-room'), l = this.last || (await DB.kget('merge-last')) || {};
     if (!room) return 'Off. Connect the family trip link (in the Bao box above) on both devices to turn it on.';
