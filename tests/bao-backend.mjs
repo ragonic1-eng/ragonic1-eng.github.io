@@ -143,3 +143,23 @@ test('keeps 30 turns of today\'s chat, the Bao guesses game and the drink remind
   assert.equal(cleanContext({ game: 'guess' }).game, 'guess');
   assert.equal(cleanContext({ drink: true }).drink, true); assert.equal(cleanContext({ drink: 'yes' }).drink, false);
 });
+
+test('a curious question is looked up on the web, and Bao answers from what was found', async () => {
+  const ask = { choices: [{ finish_reason: 'stop', message: { content: 'Ooh, good question! Let me look it up! [[search: how many airports are there in Taiwan]]' } }] };
+  const found = { stop_reason: 'end_turn', content: [{ type: 'server_tool_use', name: 'web_search' }, { type: 'web_search_tool_result', content: [] }, { type: 'text', text: 'Wow, Mei! Taiwan has about 17 airports ' }, { type: 'text', text: 'for passenger planes! [[cheer]]' }] };
+  const { calls, handler } = setup({ gpt: [200, ask], claude: [200, found] });
+  const data = await (await handler(post({ ...talk, messages: [{ role: 'user', text: 'how many airports in Taiwan' }] }))).json();
+  assert.equal(data.text, 'Wow, Mei! Taiwan has about 17 airports for passenger planes!'); assert.equal(data.cheer, true); assert.ok(!data.search);
+  const s = calls[2]; assert.equal(s.url, 'https://relay.example/v1/messages'); assert.equal(s.body.tools[0].name, 'web_search');
+  assert.match(s.body.system, /how many airports are there in Taiwan/); assert.ok(!JSON.stringify(s.body).includes(KEY));
+});
+test('if the look-up fails, Bao says so kindly instead of guessing', async () => {
+  const ask = { choices: [{ finish_reason: 'stop', message: { content: 'Let me look it up! [[search: tallest building in Taiwan]]' } }] };
+  const { handler } = setup({ gpt: [200, ask], claude: [500, { error: 'down' }] });
+  const data = await (await handler(post(talk))).json();
+  assert.match(data.text, /couldn't find/); assert.ok(!/search/.test(JSON.stringify(data)));
+});
+test('the prompt lets Bao look up curious questions instead of sending them to a grown-up', async () => {
+  const { SYSTEM } = await import('../supabase/functions/_shared/bao.mjs');
+  assert.match(SYSTEM, /\[\[search:/); assert.match(SYSTEM, /Never send a fact question to a grown-up/);
+});

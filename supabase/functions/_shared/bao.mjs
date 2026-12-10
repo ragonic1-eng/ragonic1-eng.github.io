@@ -1,6 +1,7 @@
 // Bao the bear: the talking trip buddy in the kids' Taiwan Passport journal app (passport/ on the site).
 // A 6-year-old speaks, the iPad turns it into text, and Bao answers in a few short sentences that the iPad reads aloud.
-// No tools, no web search, nothing stored here. The family's private trip link authorizes each paid call.
+// No stored data. Curious questions ("how many airports in Taiwan?") are looked up on the web: the chat model asks with [[search: ...]],
+// then Claude with web search answers as Bao. BAO_WEB_SEARCH=off turns that off. Nothing is stored here. The family's private trip link authorizes each paid call.
 // Default model is ChatGPT (gpt-6.2-sol, sent as Chat Completions): the relay (Infistar) has no chat-latest, and this one is
 // quick and about 20 times cheaper than Claude Opus there. The BAO_MODEL secret can name another the relay offers.
 // If the relay can't serve that model, Bao asks Claude once instead, so she still gets an answer.
@@ -26,6 +27,13 @@ What you know
 - "where" below is the trip place she is at or travelling through. If its "how" is "plan", it is only a guess from the day's plan, so say "I think we're..." rather than being sure.
 - "heading" below (when there is one) is today's next stop from the family's plan ("to"), about how many minutes until they plan to get there ("minutes"), and the stop they are at now ("at"). When she asks where you are going or how long, use it: say the place, say "about" the minutes (a 6-year-old likes "about two cartoons long" for 40 minutes), and tell her one or two fun things she might see or do there. Plans can change, so never promise.
 - You may share simple, true facts about animals, Taiwan, food and nature. If you're not sure something is true, don't say it.
+
+Her curious questions (you can look things up)
+- She is curious about the world: Taiwan, planes, airports, animals, space, numbers, "how many", "what is the biggest". Never send a fact question to a grown-up just because it isn't in the trip plan.
+- When you already know the simple, true answer for sure, just answer it.
+- When it needs a fact you're not completely sure of (how many, how big, how tall, a name, a record, something that may have changed), don't guess. Say only a few happy words like "Ooh, good question! Let me look it up!" and add the note [[search: the question in plain English]], for example [[search: how many airports are there in Taiwan]]. The app then looks it up on the internet and you answer with what was found. Don't add choices or a mission in that answer.
+- Look up only harmless, curious questions. Never look up anything private, scary, grown-up or about a real person she knows.
+- Questions about the family's own plans (what time, what's for dinner, is it open today) still go to Mummy or Daddy.
 
 Explorer missions (your favourite thing: getting her to look up from the iPad and explore what is around her)
 - Use "where", "heading" and today's places in the trip plan to guess what is around her right now, then give her one small thing to find there and photograph for you: a duck, a sheep, a strawberry, a yellow flower, a funny sign, a red car out of the window, the biggest tree, something tiny. Say it like a mission from one explorer to another: "Explorer mission! Can you find a duck and take a photo to show me?"
@@ -124,9 +132,10 @@ export const GAMES = ['riddle', 'guess', 'ispy', 'story', 'rather', 'explore'];
 // They are taken out before the words are cleaned for speaking.
 export function parseAnswer(raw) {
   const out = { choices: [], cheer: false, remember: '', mission: '' }, short = (v, n) => text(v, n).replace(/[^\p{L}\p{N} '!?,-]/gu, '').replace(/\s+/g, ' ').trim();
-  const said = text(raw, 4000).replace(/\[\[\s*(choices|cheer|remember|mission)\s*:?([^\]]*)\]\]/gi, (_, k, v) => {
+  const said = text(raw, 4000).replace(/\[\[\s*(choices|cheer|remember|mission|search)\s*:?([^\]]*)\]\]/gi, (_, k, v) => {
     k = k.toLowerCase();
     if (k === 'cheer') out.cheer = true;
+    else if (k === 'search') out.search = short(v, 120);
     else if (k === 'choices') out.choices = v.split('|').map(x => short(x, 24)).filter(Boolean).slice(0, 3);
     else if (k === 'mission') out.mission = short(v, 30);
     else if (!/\d/.test(v)) out.remember = short(v, 60);
@@ -175,6 +184,21 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       body: JSON.stringify(gpt ? { model, max_completion_tokens: 2000, messages: [{ role: 'system', content: system }, ...messages] }
         : { model, max_tokens: 2000, output_config: { effort: 'low' }, system, messages }) });
   }
+  // Her curious question, looked up on the internet: Claude with web search through the same relay, answering as Bao.
+  async function lookUp(relay, system, talk, query) {
+    const sys = system + '\n\nShe asked a curious question and you said you would look it up: "' + query + '". Search the web once or twice, then answer her in your Bao voice from what you found: one to three short sentences, numbers made simple ("about 20"), maybe one Chinese word. Say only what the search showed; if it wasn\'t clear, say so cheerfully. No links, sources, lists or brackets; you may add [[cheer]] or [[choices: ...]].';
+    for (const type of ['web_search_20260209', 'web_search_20250305']) {
+      const r = await fetcher(relay + '/v1/messages', { method: 'POST', signal: AbortSignal.timeout(32000),
+        headers: { 'x-api-key': relayKey(), Authorization: 'Bearer ' + relayKey(), 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: (env('BAO_SEARCH_MODEL') || BACKUP).trim(), max_tokens: 3000, output_config: { effort: 'low' }, system: sys, messages: talk, tools: [{ type, name: 'web_search', max_uses: 2 }] }) });
+      if (r.status === 400 && type === 'web_search_20260209') continue;   // an older relay knows only the first web search tool
+      if (!r.ok) { log('SEARCH', 'HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200)); return null; }
+      const m = await r.json(); if (m?.stop_reason === 'refusal') return null;
+      const said = parseAnswer((Array.isArray(m?.content) ? m.content : []).filter(b => b?.type === 'text').map(b => b.text || '').join(''));
+      return said.text ? { ...said, search: undefined } : null;
+    }
+    return null;
+  }
   function relayOrigin() { let u; try { u = new URL((env('QWEN_BASE_URL') || '').trim()); } catch { return ''; } return u.protocol === 'https:' && !/(^|\.)dashscope(-intl)?\.aliyuncs\.com$/i.test(u.hostname) ? u.origin : ''; }
 
   return async req => {
@@ -208,6 +232,11 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       if (gpt ? (choice?.message?.refusal || choice?.finish_reason === 'content_filter') : message?.stop_reason === 'refusal') { log('REFUSAL', gpt ? choice?.finish_reason : message?.stop_details?.category || ''); return reply(200, { text: FALLBACK }); }
       const said = parseAnswer(gpt ? (typeof choice?.message?.content === 'string' ? choice.message.content : '')
         : (Array.isArray(message?.content) ? message.content : []).filter(b => b?.type === 'text').map(b => b.text || '').join(' '));
+      if (said.search && env('BAO_WEB_SEARCH') !== 'off') {
+        const found = await lookUp(relay, system, messages, said.search).catch(e => { log('SEARCH', e?.name || e?.message); return null; });
+        return reply(200, found || { text: "Hmm, I couldn't find that one just now. Let's ask Mummy or Daddy together!", choices: [], cheer: false, remember: '', mission: '' });
+      }
+      delete said.search;
       return reply(200, said.text ? said : { text: FALLBACK });
     } catch (e) {
       log(e?.name === 'TimeoutError' ? 'TIMEOUT' : e?.message || 'ERROR', e?.detail || '');

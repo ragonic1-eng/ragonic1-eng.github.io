@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v53';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v54';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1152,7 +1152,8 @@ async function bookPages() {
    A place with fewer than three of those is filled up with her plain photos from there, so no stop is left out. */
 const JR = { X0:180, W:PAGE_W - 180 - 70, TOP:320, BOT:PAGE_H - 110, GAP:28, HEAD:104, TRAIL:100, SIDE:330 };
 async function journeyOf(d, its, cu) {
-  if (cu === undefined) cu = await DB.kget('journey-' + d.n);   // what she arranged herself (Arrange my photos), if anything
+  if (cu === undefined) cu = await DB.kget('journey-' + d.n);
+  if (cu && cu.reset) cu = null;   // 'Start this day again' (kept as a dated note so the other device follows)   // what she arranged herself (Arrange my photos), if anything
   const C = cu || {}, inn = new Set(C.in || []), out = new Set(C.out || []), bigs = new Set(C.big || []), keyOf = C.key || {}, placeOf = C.place || {};
   const idx = Place.index(its), board = its.some(i => i.type === 'board'), live = new Set(its.map(i => i.id));
   const main0 = i => i.type === 'snap' || (i.type === 'shot' && i.bao) || (i.type === 'stamp' && !board) || (i.type === 'photo' && board);
