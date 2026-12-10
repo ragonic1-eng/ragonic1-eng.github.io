@@ -1319,3 +1319,4 @@ body[data-screen="journey"] #app{padding:calc(10px + var(--safe-t)) 12px calc(10
 .dy-sep{flex:none;width:4px;align-self:stretch;margin:6px 2px;border-radius:2px;background:#e2d4b4}
 @media (orientation:portrait) and (max-width:600px){.dy-drawer{height:136px;padding:8px}.dy-drawer .dy-tip{display:none}.dy-tools{gap:6px}.dy-tool{min-height:66px;font-size:14px}.dy-tool i{font-size:28px}.dy-nav .btn{min-height:52px}.dy-main{gap:8px}}
 @media (orientation:landscape) and (max-height:500px){.dy-tool{min-height:56px}.dy-tools{gap:5px}}
+.cam-msg #cwake{margin:10px 0 4px;min-height:72px;padding:0 28px;font-size:22px;background:var(--c,#e0566f);color:#fff}

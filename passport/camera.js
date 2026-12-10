@@ -141,17 +141,35 @@ routes.camera = async (n, id) => {
     z = dz = 1; zcap = ztrack = null;
     try {
       // a phone screen is tall, so ask for a tall (16:9) picture there; the iPad keeps 4:3
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 2560 }, height: { ideal: Cam.phone() ? 1440 : 1920 } }, audio: false });
-      if (!document.body.contains(vid)) return stop();   // she left the screen while the camera was waking up
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(Error('no camera here'), { name: 'NoMediaDevices' });
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 2560 }, height: { ideal: Cam.phone() ? 1440 : 1920 } }, audio: false }); }
+      catch (e) { if (/NotAllowed|Security/.test(e.name)) throw e; stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }); }   // one simpler try before giving up
+      if (!document.body.contains(vid)) return stop();
+      stream.getVideoTracks()[0].addEventListener('ended', () => { if (document.visibilityState === 'visible' && document.body.contains(vid)) start(); });   // the device took the camera away: ask again   // she left the screen while the camera was waking up
       vid.srcObject = stream; await vid.play().catch(() => {});
       ztrack = stream.getVideoTracks()[0];
       try { const c = ztrack.getCapabilities && ztrack.getCapabilities().zoom; if (c && c.min >= .5 && c.max > 1.5 && c.max <= 30) zcap = c; } catch (_) {}   // the real lens zoom (Android phones); others enlarge the picture
     } catch (e) {
       vid.hidden = true; msg.hidden = false;
-      msg.innerHTML = `<span>😴</span><b>The camera is asleep.</b><small>Press the big red button to take a photo, or 🖼️ to pick one.</small>`;
+      stop(); asleep(e);
     }
     paintCtrl(); fit(); setZoom(1);
   };
+
+  // Why the camera could not wake, in words a grown-up can act on, with a big button to try again.
+  function asleep(e) {
+    const n = e && e.name || '', ios = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
+    const why = /NotAllowed|Security/.test(n) ? ['The camera is not allowed yet.', ios ? 'Grown-up: Settings › Apps › Safari › Camera › Allow. Then press Wake.' : 'Grown-up: tap the icon left of the web address › Permissions › Camera › Allow. Then press Wake.']
+      : /NotReadable|TrackStart|Abort/.test(n) ? ['Another app is using the camera.', 'Close the Camera app, a video call or another tab, then press Wake.']
+      : n === 'NoMediaDevices' ? ['This browser cannot use the camera.', 'Grown-up: open the app from its icon or in ' + (ios ? 'Safari' : 'Chrome') + ', not inside another app.']
+      : ['The camera is asleep.', 'Press Wake to try again.'];
+    console.warn('camera', n, e && e.message);
+    msg.innerHTML = `<span>😴</span><b>${why[0]}</b><small>${why[1]}</small><button class="btn big" id="cwake">⏰ Wake the camera</button><small>Or press the big red button to use the ${ios ? 'iPad' : 'phone'}'s camera, or 🖼️ to pick a photo.</small>`;
+    $('#cwake').onclick = () => { Sound.play('pop'); start(); };
+  }
+  // Back from another app or a locked screen: the camera was switched off, so wake it again by itself.
+  const onBack = () => { if (document.visibilityState === 'visible' && mode === 'live' && document.body.contains(vid) && !(stream && stream.getVideoTracks().some(t => t.readyState === 'live'))) start(); };
+  document.addEventListener('visibilitychange', onBack);
 
   /* ---------- zoom: three big picture buttons (a small, a medium and a big flower), and two fingers also work */
   const ZOOMS = [1, 2, 4];
@@ -409,7 +427,7 @@ routes.camera = async (n, id) => {
   const up = e => { pts.delete(e.pointerId); if (pts.size < 2) { pinch = null; zp = null; } if (line && e.pointerId === line.id) line = null; if (drag && e.pointerId === drag.id) drag = null; if (!pts.size) keep(); };
   stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 
-  cleanup = () => { stop(); ro.disconnect(); };
+  cleanup = () => { stop(); ro.disconnect(); document.removeEventListener('visibilitychange', onBack); };
   paintRow(); paintStk();
   if (edit) {   // start from the plain photo with its frame and stickers, ready to move or change
     const img = await blobToImage(edit.raw || edit.blob); freeze(img, img.naturalWidth || img.width, img.naturalHeight || img.height, false);
