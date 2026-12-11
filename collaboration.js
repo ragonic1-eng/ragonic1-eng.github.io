@@ -19,7 +19,7 @@
       options={method:action==='create'?'POST':action==='save'?'PUT':'GET',headers:room?auth():{'Content-Type':'application/json'}};
       if(action!=='load')options.body=JSON.stringify(payload);
     }
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);let response,data;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),action==='load'?30000:12000);let response,data;
     try{response=await fetch(url,{...options,signal:controller.signal});data=await response.json()}catch{throw Error('Shared server is unavailable. Your edits remain on this device; retry when connected.')}finally{clearTimeout(timeout)}
     if(response.status===409||data?.conflict)return {...data,conflict:true};
     if(data?.code==='PGRST202')throw Error('The shared database setup is incomplete. Run supabase/setup.sql in the project SQL Editor, then try again.');
@@ -55,13 +55,18 @@
   document.addEventListener('orbit-ready',async()=>{
     const params=new URLSearchParams(location.hash.slice(1));let id=params.get('room'),key=params.get('key'),restored=false;
     if(!(id&&key)&&!params.has('local')){const saved=remembered();if(saved){({id,key}=saved);restored=true;window.history.replaceState(null,'','#'+new URLSearchParams({room:id,key}))}}
-    if(id&&key){room={id,key};status(restored?'Reopening your shared trip on this device…':'Opening your shared trip…');busy=true;setEditingEnabled(false);
-      try{const data=await request('load');let pending;try{pending=JSON.parse(localStorage.getItem('orbit-pending-'+room.id))}catch{}if(pending){validate(pending.trip);suppress=true;state=pending.trip;revision=pending.revision;persist();render();suppress=false;dirty=true;if(data.revision!==revision)markConflict();else{ready=true;save()}}else applyRemote(data);remember()}catch(e){if(restored&&/unavailable or private link/i.test(e.message)){forget();room=null;window.history.replaceState(null,'',location.pathname);status('The shared trip saved on this device is no longer available. Showing this device’s plan.')}else{status(e.message+' Reload this link to try again.');$('saveStatus').textContent='Shared trip not loaded';room=null;return}}finally{busy=false}
-    }
-    ready=true;setEditingEnabled(true);setInterval(poll,3000);
+    if(id&&key){room={id,key};status(restored?'Reopening your shared trip on this device…':'Opening your shared trip…');setEditingEnabled(false);openRoom(restored,0)}else finish();
   });
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready)poll()});
-  window.addEventListener('online',()=>{if(ready)poll()});
+  // A weak phone signal must not leave the trip unloaded: keep retrying until the shared trip opens.
+  let retryTimer=null,retryAgain=null;
+  function finish(){ready=true;setEditingEnabled(true);setInterval(poll,3000)}
+  async function openRoom(restored,attempt){
+    retryTimer=null;retryAgain=null;busy=true;
+      try{const data=await request('load');let pending;try{pending=JSON.parse(localStorage.getItem('orbit-pending-'+room.id))}catch{}if(pending){validate(pending.trip);suppress=true;state=pending.trip;revision=pending.revision;persist();render();suppress=false;dirty=true;if(data.revision!==revision)markConflict();else{ready=true;save()}}else applyRemote(data);remember()}catch(e){if(restored&&/unavailable or private link/i.test(e.message)){forget();room=null;window.history.replaceState(null,'',location.pathname);status('The shared trip saved on this device is no longer available. Showing this device’s plan.')}else if(/Shared server is unavailable/.test(e.message)){const wait=Math.min(30,3*2**attempt);status(`Can't reach the shared trip yet (weak signal?). Trying again in ${wait} s… Showing the plan saved on this phone.`);$('saveStatus').textContent='Connecting…';retryAgain=()=>{clearTimeout(retryTimer);openRoom(restored,attempt+1)};retryTimer=setTimeout(retryAgain,wait*1000);return}else{status(e.message+' Reload this link to try again.');$('saveStatus').textContent='Shared trip not loaded';room=null;return}}finally{busy=false}
+    finish();
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&retryAgain)retryAgain();else if(!document.hidden&&ready)poll()});
+  window.addEventListener('online',()=>{if(retryAgain)retryAgain();else if(ready)poll()});
   function setEditingEnabled(enabled){$('timeline').inert=!enabled;$('days').inert=!enabled;$('library').inert=!enabled;for(const id of ['new','addBottom','fit','start','end','undo','import','mobileAdd','mobileNow','mobileUndo'])$(id).disabled=!enabled;if(enabled)$('mobileUndo').disabled=!history.length}
   $('forgetShare').onclick=()=>{forget();location.href=location.pathname+'#local';location.reload()};
   window.addEventListener('beforeunload',e=>{if(room&&dirty){e.preventDefault();e.returnValue=''}});
