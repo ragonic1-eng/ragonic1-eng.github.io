@@ -11,8 +11,9 @@
    Kept in 'journey-N' with the photo order; stickers per page: { k, v, x, y, s, r } (x, y, s are parts of the page). */
 const Diary = {
   ICONS: '7-eleven balloon beetle big-tree bridge bubble-tea bus butterfly camera capybara carousel chocolate cloud cowboy-hat deer duckling egg ferris-wheel flower fog forest-play fountain goat goose heart home horse hot-pot ice-cream kumquat lantern long-tunnel lunch-box milk-bottle moon mountain mrt-train passport pilot pine-tree plane present rain rainbow rice-field scarf scooter sheep slide snack-stick star strawberry suitcase sunrise taipei-101 taxi teapot teddy train umbrella vase window-seat wooden-toy'.split(' '),
-  TOOLS: [['photos', '📷', 'Photos'], ['stickers', '⭐', 'Stickers'], ['words', '💬', 'Words'], ['undo', '↩️', 'Undo']],
-  SAY: { photos: 'Drag your photos to move them!', stickers: 'Pick a sticker for your page!', words: 'Pick some words to stick on!' },
+  TOOLS: [['photos', '📷', 'Photos'], ['stickers', '⭐', 'Stickers'], ['words', '💬', 'Words'], ['draw', '🖍️', 'Draw'], ['undo', '↩️', 'Undo']],
+  SAY: { photos: 'Drag your photos to move them!', stickers: 'Pick a sticker for your page!', words: 'Pick some words to stick on!', draw: 'Draw on your page with your finger!' },
+  INK: ['#2b2340', '#e5533d', '#f28c28', '#f2b632', '#4f9a4f', '#22a9f0', '#8e5aa8', '#ff6fa5', '#ffffff'],
   /* ---- her words. The Memory Book shows a short diary line in her own voice for each photo Bao talked about, not Bao's answer.
      The line is written once by the bao-chat function (from the photo, the place and what Bao said) and kept on the photo as
      'diary'; 'diaryFor' remembers which answer it was made from, 'diaryMine' that she (or a grown-up) typed it. */
@@ -72,6 +73,17 @@ const Diary = {
     if (s.k === 'mine') { const it = await DB.get(s.v); return it && blobURL(it); }
     return Cam.src(s, [], []);
   },
+  // What she drew on a diary page: lines kept as points (0..1 of the page), so they look the same on any screen and in the PDF.
+  ink(ctx, list) {
+    ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
+    for (const s of list) {
+      const p = s.p || []; if (!p.length) continue;
+      ctx.strokeStyle = s.c; ctx.lineWidth = s.w * PAGE_W; ctx.beginPath(); ctx.moveTo(p[0][0] * PAGE_W, p[0][1] * PAGE_H);
+      if (p.length === 1) ctx.lineTo(p[0][0] * PAGE_W + .1, p[0][1] * PAGE_H); else for (const [x, y] of p.slice(1)) ctx.lineTo(x * PAGE_W, y * PAGE_H);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
   // Stickers onto a finished page (the Memory Book and the PDF).
   async bake(ctx, list) {
     for (const s of list) {
@@ -109,16 +121,19 @@ routes.journey = async (n, pg) => {
   const load = async () => {
     its = await DB.byDay(n); cu = (await DB.kget('journey-' + n)) || null; if (cu && cu.reset) cu = null; jr = await journeyOf(d, its, cu);
     pi = Math.min(pi, Math.max(0, jr.pages.length - 1));
-    if (cu && cu.stk) { const last = Math.max(0, jr.pages.length - 1); for (const k of Object.keys(cu.stk)) if (+k > last) { cu.stk[last] = (cu.stk[last] || []).concat(cu.stk[k]); delete cu.stk[k]; } }   // stickers of a page that is gone go to the last page
+    const last = Math.max(0, jr.pages.length - 1);   // stickers and drawing of a page that is gone go to the last page
+    for (const f of ['stk', 'ink']) if (cu && cu[f]) for (const k of Object.keys(cu[f])) if (+k > last) { cu[f][last] = (cu[f][last] || []).concat(cu[f][k]); delete cu[f][k]; }
   };
-  const stk = () => (cu && cu.stk && cu.stk[pi]) || [];
+  const stk = () => (cu && cu.stk && cu.stk[pi]) || jr.stk[pi] || [];   // Bao's starter stickers until she changes the page
+  const ink = () => (cu && cu.ink && cu.ink[pi]) || [];
+  let pen = (await DB.kget('diary-pen')) || { c:'#e5533d', w:.012 }, stroke = null;
   await load();
   app.innerHTML = `<div class="screen dy" style="--c:${d.c}">
     ${bar('Make my diary', `Day ${n} · ${d.title}`, '#/book')}
     <div class="dy-main">
       <div class="dy-tools">${Diary.TOOLS.map(([k, e, t]) => `<button class="dy-tool" data-tool="${k}"><i>${e}</i><span>${t}</span></button>`).join('')}</div>
       <div class="dy-pagecol">
-        <div class="dy-stage" id="dystage"><div class="dy-paper" id="dypaper"><canvas id="jrc" width="${PAGE_W}" height="${PAGE_H}"></canvas><div class="dy-ring" id="dyring" hidden></div><i class="jr-mark" id="jrmark" hidden></i><div class="dy-layer" id="dylayer"></div></div><p class="jr-empty" id="jrempty" hidden></p></div>
+        <div class="dy-stage" id="dystage"><div class="dy-paper" id="dypaper"><canvas id="jrc" width="${PAGE_W}" height="${PAGE_H}"></canvas><canvas id="jrink" class="dy-ink" width="${PAGE_W}" height="${PAGE_H}"></canvas><div class="dy-ring" id="dyring" hidden></div><i class="jr-mark" id="jrmark" hidden></i><div class="dy-layer" id="dylayer"></div></div><p class="jr-empty" id="jrempty" hidden></p></div>
         <div class="dy-nav"><button class="btn ghost" id="jrprev" aria-label="Page before">◀</button><b id="jrpg"></b><button class="btn ghost" id="jrnext" aria-label="Next page">▶</button></div>
       </div>
       <div class="dy-drawer" id="dydrawer"></div>
@@ -144,12 +159,13 @@ routes.journey = async (n, pg) => {
     if (!has) { page = null; layer.innerHTML = ''; return paintSel(); }
     page = { kind:'journey', d, blocks:jr.pages[pi], more:pi > 0 };
     const c = await renderPage(page); cv.getContext('2d').drawImage(c, 0, 0);
-    await paintStk();
+    paintInk(); await paintStk();
   };
   const stkHTML = async (s, i) => {
     const inner = s.k === 'emo' ? `<span style="font-size:calc(var(--pw) * ${(s.s * .82).toFixed(4)})">${s.v}</span>` : `<img src="${await Diary.src(s)}" alt="" draggable="false">`;
     return `<div class="dy-s" data-i="${i}" style="left:${pct(s.x, 1)};top:${pct(s.y, 1)};width:${pct(s.s, 1)};transform:translate(-50%,-50%) rotate(${s.r || 0}deg)">${inner}</div>`;
   };
+  const paintInk = () => { const g = $('#jrink').getContext('2d'); g.clearRect(0, 0, PAGE_W, PAGE_H); Diary.ink(g, ink()); };
   const paintStk = async () => { layer.innerHTML = (await Promise.all(stk().map(stkHTML))).join(''); paintSel(); };
   const B = (a, e, t) => `<button data-a="${a}" aria-label="${t}"><i>${e}</i><span>${t}</span></button>`;
   function paintSel() {
@@ -176,7 +192,7 @@ routes.journey = async (n, pg) => {
     acts.style.top = top + 'px'; acts.style.left = Math.min(innerWidth - a.width - 8, Math.max(8, r.left + r.width / 2 - a.width / 2)) + 'px';
   }
   const paintDrawer = async () => {
-    $$('.dy-tool').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
+    $$('.dy-tool').forEach(b => b.classList.toggle('on', b.dataset.tool === tool)); scr.classList.toggle('inking', tool === 'draw');
     $('[data-tool="undo"]').disabled = !hist.length;
     const pickHTML = p => `<button class="dy-pick" data-k="${p.k}" data-v="${esc(p.v)}">${p.k === 'emo' ? `<span class="e">${p.v}</span>` : `<img src="${p.src}" alt="" draggable="false">`}</button>`;
     if (tool === 'photos') {
@@ -187,6 +203,16 @@ routes.journey = async (n, pg) => {
       const r = $('#jrreset'); if (r) r.onclick = async () => {
         if (!confirm('Put this day back the way Bao arranged it? Your stickers go too. (Undo brings it back.)')) return;
         hist.push(JSON.stringify(cu)); cu = null; await save(); await load(); sel = null; await paintPage(); paintDrawer(); toast('🔄 Back to the start');
+      };
+    } else if (tool === 'draw') {
+      drawer.innerHTML = `<div class="dy-grid">${Diary.INK.map(c => `<button class="dy-pick dy-ink-c${c === pen.c ? ' on' : ''}" data-ink="${c}" aria-label="Colour"><i style="background:${c}"></i></button>`).join('')}
+        <i class="dy-sep"></i>${[['.007', 'Thin'], ['.012', 'Medium'], ['.022', 'Thick']].map(([w, t]) => `<button class="dy-pick dy-ink-w${+w === pen.w ? ' on' : ''}" data-w="${w}" aria-label="${t}"><i style="width:${Math.round(+w * 1300)}px;height:${Math.round(+w * 1300)}px;background:${pen.c}"></i></button>`).join('')}
+        <i class="dy-sep"></i><button class="dy-pick more" id="dyrub"><i>🧽</i><span>Rub out</span></button></div>`;
+      $$('[data-ink]', drawer).forEach(b => b.onclick = () => { pen.c = b.dataset.ink; DB.kset('diary-pen', pen); Sound.play('pop'); paintDrawer(); });
+      $$('[data-w]', drawer).forEach(b => b.onclick = () => { pen.w = +b.dataset.w; DB.kset('diary-pen', pen); Sound.play('pop'); paintDrawer(); });
+      $('#dyrub').onclick = async () => {   // takes away the last line she drew on this page
+        if (!ink().length) { Sound.play('boop'); return toast('Nothing drawn on this page yet!'); }
+        hist.push(JSON.stringify(cu)); cu.ink[pi].pop(); await save(); paintInk(); Sound.play('boop'); paintDrawer();
       };
     } else {
       const tabs = tool === 'stickers' ? await Diary.tabs() : []; if (tool === 'stickers' && !tabs.some(t => t[0] === tab)) tab = 'taiwan';
@@ -215,7 +241,7 @@ routes.journey = async (n, pg) => {
   };
   const editStk = async (fn, push = true) => {
     if (push) hist.push(JSON.stringify(cu));
-    cu = cu || {}; cu.stk = cu.stk || {}; cu.stk[pi] = cu.stk[pi] || []; fn(cu.stk[pi]);
+    cu = cu || {}; cu.stk = cu.stk || {}; cu.stk[pi] = cu.stk[pi] || (jr.stk[pi] || []).map(x => ({ ...x })); fn(cu.stk[pi]);
     await save(); await paintStk(); paintDrawer();
   };
   const putNear = (id, target, after) => editPhotos(c => {
@@ -267,6 +293,11 @@ routes.journey = async (n, pg) => {
   const overShelf = (x, y) => tool === 'photos' && inside(drawer, x, y);
   const startPhoto = (id, from, e, can) => { pend = { id, from, x:e.clientX, y:e.clientY, can }; };
   paper.onpointerdown = e => {
+    if (tool === 'draw') {   // a line with her finger
+      if (!page) return; e.preventDefault(); sel = null; paintSel();
+      const [x, y] = toPage(e.clientX, e.clientY); stroke = { c:pen.c, w:pen.w, p:[[+(x / PAGE_W).toFixed(4), +(y / PAGE_H).toFixed(4)]] };
+      Diary.ink($('#jrink').getContext('2d'), [stroke]); Hint.stop(); return;
+    }
     const se = e.target.closest('.dy-s');
     if (se) { const i = +se.dataset.i, s = stk()[i]; sel = { kind:'stk', i }; paintSel(); sdrag = { i, x:e.clientX, y:e.clientY, sx:s.x, sy:s.y, moved:false }; return; }
     if (e.target === ring && sel && sel.kind === 'photo') return startPhoto(sel.id, 'page', e, true);
@@ -276,6 +307,12 @@ routes.journey = async (n, pg) => {
   };
   drawer.addEventListener('pointerdown', e => { const t = e.target.closest('.jr-t'); if (t) startPhoto(t.dataset.id, 'shelf', e, true); });
   const move = e => {
+    if (stroke) {
+      const [x, y] = toPage(e.clientX, e.clientY), l = stroke.p[stroke.p.length - 1];
+      if (Math.hypot(x - l[0] * PAGE_W, y - l[1] * PAGE_H) < 4) return;
+      Diary.ink($('#jrink').getContext('2d'), [{ c:stroke.c, w:stroke.w, p:[l, [x / PAGE_W, y / PAGE_H]] }]);
+      stroke.p.push([+(x / PAGE_W).toFixed(4), +(y / PAGE_H).toFixed(4)]); return;
+    }
     if (sdrag) {
       const r = paper.getBoundingClientRect(), s = stk()[sdrag.i]; if (!s) return;
       if (!sdrag.moved && Math.hypot(e.clientX - sdrag.x, e.clientY - sdrag.y) < 6) return;
@@ -298,6 +335,7 @@ routes.journey = async (n, pg) => {
     if (s) Object.assign(mark.style, { left:pct(s.h.x + (s.after ? s.h.w + 14 : -14) - 5, PAGE_W), top:pct(s.h.y, PAGE_H), height:pct(s.h.h, PAGE_H) });
   };
   const up = async e => {
+    if (stroke) { const st = stroke; stroke = null; hist.push(JSON.stringify(cu)); cu = cu || {}; cu.ink = cu.ink || {}; (cu.ink[pi] = cu.ink[pi] || []).push(st); await save(); paintDrawer(); return; }
     if (sdrag) { const sd = sdrag; sdrag = null; if (sd.moved) { await editStk(() => {}, false); const a = $('#dyacts'); if (a) a.hidden = false; placeActs(); Sound.play('drop'); } return; }
     if (pend) {   // a tap
       const p = pend; pend = null; Hint.stop();
@@ -310,8 +348,8 @@ routes.journey = async (n, pg) => {
     if (inside(paper, x, y)) { const s = spot(...toPage(x, y)); Sound.play('drop'); return putNear(dg.id, s ? s.id : null, s ? s.after : true); }
     if (dg.from === 'shelf' && paper.hidden && inside(stage, x, y)) putNear(dg.id, null, true);   // the very first photo of an empty day
   };
-  const cancel = () => { pend = null; if (drag) { drag.g.remove(); drag = null; } if (sdrag) { sdrag = null; paintStk(); } mark.hidden = true; drawer.classList.remove('over'); };
-  const noScroll = e => { if (drag || (sdrag && sdrag.moved)) e.preventDefault(); };
+  const cancel = () => { if (stroke) { stroke = null; paintInk(); } pend = null; if (drag) { drag.g.remove(); drag = null; } if (sdrag) { sdrag = null; paintStk(); } mark.hidden = true; drawer.classList.remove('over'); };
+  const noScroll = e => { if (drag || stroke || (sdrag && sdrag.moved)) e.preventDefault(); };
   document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cancel);
   document.addEventListener('touchmove', noScroll, { passive:false });
   stage.addEventListener('scroll', placeActs, { passive:true });
