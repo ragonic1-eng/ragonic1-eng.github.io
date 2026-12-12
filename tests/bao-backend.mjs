@@ -1,7 +1,7 @@
 // node --test tests/bao-backend.mjs — Bao's edge function with mocked Supabase and relay responses (no network).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBaoHandler, cleanTalk, cleanContext, cleanAnswer, parseAnswer } from '../supabase/functions/_shared/bao.mjs';
+import { createBaoHandler, cleanTalk, cleanContext, cleanAnswer, parseAnswer, cleanDiary } from '../supabase/functions/_shared/bao.mjs';
 
 const ROOM = '13c244bf-c3b2-4819-9369-7ae3bdd9817a', KEY = 'a'.repeat(64), ORIGIN = 'https://ragonic1-eng.github.io';
 let ENV;
@@ -162,4 +162,20 @@ test('if the look-up fails, Bao says so kindly instead of guessing', async () =>
 test('the prompt lets Bao look up curious questions instead of sending them to a grown-up', async () => {
   const { SYSTEM } = await import('../supabase/functions/_shared/bao.mjs');
   assert.match(SYSTEM, /\[\[search:/); assert.match(SYSTEM, /Never send a fact question to a grown-up/);
+});
+
+test('diary: writes her own line for a photo, with the place and Bao\'s words, and no chat prompt', async () => {
+  const { calls, handler } = setup({ gpt: [200, { choices: [{ finish_reason: 'stop', message: { content: '"Wow, so many bottles at the wine place! (jiu) I liked the funny statue." [[cheer]]' } }] }] });
+  const r = await handler(post({ roomId: ROOM, roomKey: KEY, diary: { place: 'Puli Brewery', day: 'Sun Moon Lake', bao: 'Ooh, what a funny picture!' }, image: 'data:image/jpeg;base64,AAAA' }));
+  const data = await r.json(); assert.equal(r.status, 200);
+  assert.equal(data.diary, 'Wow, so many bottles at the wine place! I liked the funny statue.');
+  const sent = calls[1].body; assert.match(sent.messages[0].content, /holiday diary/); assert.doesNotMatch(sent.messages[0].content, /You are Bao/);
+  assert.match(JSON.stringify(sent.messages[1].content), /Puli Brewery/); assert.equal(sent.messages[1].content[1].type, 'image_url');
+  assert.ok(!JSON.stringify(sent).includes(KEY));
+});
+test('diary: needs a photo or Bao\'s words, and the trip link', async () => {
+  const { calls, handler } = setup();
+  assert.equal((await handler(post({ roomId: ROOM, roomKey: KEY, diary: { place: 'Farm' } }))).status, 400);
+  assert.equal((await handler(post({ roomId: ROOM, roomKey: 'no', diary: { bao: 'a sheep' } }))).status, 401); assert.equal(calls.length, 0);
+  assert.equal(cleanDiary('  “I saw a sheep !”  '), 'I saw a sheep!');
 });

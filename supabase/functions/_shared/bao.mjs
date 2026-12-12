@@ -164,6 +164,29 @@ export function cleanAnswer(s) {
   return text(s, 4000).replace(/[*_#`<>{}\[\]|~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
 }
 
+// Her diary line for a photo: the Memory Book shows what SHE might write about it, not Bao's spoken answer.
+export const DIARY = `You help a 6-year-old girl from Singapore write her own holiday diary about her family's trip to Taiwan (7 to 13 December 2026). She took the photo you are shown. Write the diary line for it, as HER, the way a happy 6-year-old would write it in her diary.
+
+How to write it
+- One or two short sentences, 12 to 28 words in all. Simple words a 6-year-old uses. Excited and proud: "Wow", "so many", "so big", "my favourite", "yummy", "it was so fun".
+- Say what the photo shows and where she was, then one thing she noticed or felt about it: lots of bottles, a funny hat, it was fluffy, it smelled yummy, it looked silly.
+- First person: I, we, my. It is her memory, not a lesson. No questions, no facts taught, no "did you know", no word sounds in brackets, no tips on what to try next.
+- Never mention Bao, an app, a robot or a photo being "shown". Never start with "Ooh". No emoji, lists, quote marks or brackets.
+- "place" below is the stop on the family's trip plan where she took the photo: trust it for where she was. "bao" is what her talking bear said about the photo at the time; it may be wrong about the place or the thing. Trust the photo first, then the place, then Bao.
+- A well-known thing may keep its Chinese name in simple letters when a child would say it, like cai shen ye for the god of wealth statue or xiao long bao.
+- People in the photo: "Mummy", "Daddy", "my brother", "we" are fine. Never say how anyone looks, their names or their ages.
+- Never copy anything private (a passport, a ticket, numbers on a screen, a car plate, a house number). If the photo is too dark or blurry to tell, write a happy line about being at the place.
+- Only what the photo, the place and Bao's words show. Never make up an event.
+
+Answer with the diary line only.`;
+export function cleanDiaryAsk(d) {
+  const one = (v, n) => text(v, n).replace(/[\u0000-\u001f<>{}\[\]|`]/g, ' ').replace(/\s+/g, ' ').trim();
+  const place = one(d?.place, 60); return { place: /\d[.,]\d/.test(place) ? '' : place, day: one(d?.day, 60), bao: one(d?.bao, 600) };
+}
+export function cleanDiary(s) {
+  return cleanAnswer(text(s, 2000).replace(/\[\[[^\]]*\]\]/g, ' ').replace(/\([^)]{0,40}\)/g, ' ')).replace(/^["'“”]+|["'“”]+$/g, '').replace(/\s+([,.!?])/g, '$1').trim().slice(0, 240);
+}
+
 const FALLBACK = "Hmm, that's a good one for Mummy or Daddy. Shall we spot something fun out of the window instead?";
 
 export function createBaoHandler({ env, fetcher = fetch }) {
@@ -214,10 +237,20 @@ export function createBaoHandler({ env, fetcher = fetch }) {
       if (!image && raw.length > 20000) return reply(413, { error: 'Too much to send.' });
       if (!/^[0-9a-f-]{36}$/i.test(body?.roomId || '') || !/^[0-9a-f]{64}$/i.test(body?.roomKey || '')) return reply(401, { error: 'A grown-up needs to connect Bao in Grown-ups first.' });
       const relay = relayOrigin(); if (!relayKey() || !relay) return reply(503, { error: 'Bao isn’t switched on yet.', code: 'NOT_CONFIGURED' });
-      const messages = cleanTalk(body.messages); if (!messages) return reply(400, { error: 'Say something to Bao first.' });
+      const ask = body?.diary && typeof body.diary === 'object' ? cleanDiaryAsk(body.diary) : null;
+      if (ask && !image && !ask.bao) return reply(400, { error: 'Nothing to write about.' });
+      const messages = ask ? [{ role: 'user', content: 'Write my diary line for this. ' + JSON.stringify(ask) }] : cleanTalk(body.messages); if (!messages) return reply(400, { error: 'Say something to Bao first.' });
       const ctx = cleanContext(body.context);
       const claim = await rpc('orbit_claim_bao', { p_id: body.roomId, p_key: body.roomKey });
       if (claim?.error) return reply(claim.status || 503, { error: claim.error }); if (claim?.ok !== true) throw Error('BACKEND');
+      if (ask) {   // her diary line for one photo: no chat, no notes, no web search
+        let model = (env('BAO_MODEL') || MODEL).trim(), r = await callModel(relay, model, DIARY, messages, image);
+        if (!r.ok && r.status !== 429 && model !== BACKUP) { log('PROVIDER', model + ' HTTP ' + r.status); model = BACKUP; r = await callModel(relay, model, DIARY, messages, image); }
+        if (!r.ok) { log('PROVIDER', 'HTTP ' + r.status); return reply(r.status === 429 ? 429 : 502, { error: 'Try again soon.' }); }
+        const m = await r.json(), g = isGpt(model);
+        const line = cleanDiary(g ? (typeof m?.choices?.[0]?.message?.content === 'string' ? m.choices[0].message.content : '') : (Array.isArray(m?.content) ? m.content : []).filter(b => b?.type === 'text').map(b => b.text || '').join(' '));
+        return reply(200, { diary: line });
+      }
       const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, game: ctx.game || 'none', likes: ctx.likes, drinkReminder: ctx.drink, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
       let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages, image);
       if (!response.ok && response.status !== 429 && model !== BACKUP) {
