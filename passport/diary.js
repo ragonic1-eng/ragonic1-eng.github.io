@@ -13,6 +13,52 @@ const Diary = {
   ICONS: '7-eleven balloon beetle big-tree bridge bubble-tea bus butterfly camera capybara carousel chocolate cloud cowboy-hat deer duckling egg ferris-wheel flower fog forest-play fountain goat goose heart home horse hot-pot ice-cream kumquat lantern long-tunnel lunch-box milk-bottle moon mountain mrt-train passport pilot pine-tree plane present rain rainbow rice-field scarf scooter sheep slide snack-stick star strawberry suitcase sunrise taipei-101 taxi teapot teddy train umbrella vase window-seat wooden-toy'.split(' '),
   TOOLS: [['photos', '📷', 'Photos'], ['stickers', '⭐', 'Stickers'], ['words', '💬', 'Words'], ['undo', '↩️', 'Undo']],
   SAY: { photos: 'Drag your photos to move them!', stickers: 'Pick a sticker for your page!', words: 'Pick some words to stick on!' },
+  /* ---- her words. The Memory Book shows a short diary line in her own voice for each photo Bao talked about, not Bao's answer.
+     The line is written once by the bao-chat function (from the photo, the place and what Bao said) and kept on the photo as
+     'diary'; 'diaryFor' remembers which answer it was made from, 'diaryMine' that she (or a grown-up) typed it. */
+  stamp: it => it.bao ? it.bao.length + ':' + it.bao.slice(0, 16) : '',
+  needs(it) { return it.type === 'shot' && !!it.bao && !it.diaryMine && it.diaryFor !== this.stamp(it); },
+  words(it) { return it.diary && !this.needs(it) ? it.diary : it.diary || this.kid(it.bao); },
+  // Until the line is written (no internet yet): the first thing Bao said, without the "Ooh!" and the questions.
+  kid(t) {
+    const parts = (String(t || '').replace(/\([^)]*\)/g, '').match(/[^.!?]+[.!?]*/g) || []).map(x => x.trim()).filter(x => x && !/\?$/.test(x) && !/^(can you|explorer mission|let's|shall we)/i.test(x));
+    let a = (parts.find(x => !/^(ooh+|wow+|hehe+|oh|hmm+|yay|what an? [^,]*)[!.]*$/i.test(x)) || parts[0] || 'I took this photo!').replace(/^((ooh+|wow+|hehe+|oh|hmm+|yay)[,!.\s]+)+/i, '');
+    a = a.replace(/^I think (that's|that is|it's|it is|it might be|this is)\s+/i, 'I saw ').replace(/^(that's|that is|it's|this is)\s+/i, 'I saw ').replace(/^you (found|spotted|took a photo of)\s+/i, 'I found ');
+    a = a.charAt(0).toUpperCase() + a.slice(1); if (a.length > 150) a = a.slice(0, 150).replace(/\s+\S*$/, '') + '…';
+    return a;
+  },
+  async small(blob) {
+    const img = await blobToImage(blob), k = Math.min(1, 768 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .7);
+  },
+  // Writes the missing lines, two at a time. Changes the given items too. Gives back how many were written.
+  write(items, tick) {
+    if (this._run) return this._run;
+    return this._run = (async () => {
+      const todo = items.filter(i => this.needs(i)); let done = 0, bad = 0, k = 0;
+      if (!todo.length || !navigator.onLine) return 0;
+      const room = await DB.kget('bao-room'); if (!room) return 0;
+      const cfg = await Buddy.server(), idx = {};
+      const one = async it => {
+        const day = dayOf(it.day), ix = idx[it.day] || (idx[it.day] = Place.index(items.filter(i => i.day === it.day)));
+        const r = await fetch(cfg.url, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:cfg.key }, referrerPolicy:'no-referrer', signal:AbortSignal.timeout(45000),
+          body:JSON.stringify({ roomId:room.id, roomKey:room.key, diary:{ place:Place.of(it, ix).n, day:day ? day.title : '', bao:it.bao }, image:await this.small(it.blob) }) });
+        const data = await r.json().catch(() => ({})); if (!data.diary) throw Error('none');
+        const now = (await DB.get(it.id)) || it; now.diary = it.diary = data.diary; now.diaryFor = it.diaryFor = this.stamp(now); await DB.put(now); it.updated = now.updated;
+      };
+      const worker = async () => { while (k < todo.length && bad < 3) { const it = todo[k++]; try { await one(it); done++; bad = 0; } catch (_) { bad++; } if (tick) tick(Math.min(k, todo.length), todo.length); } };
+      await Promise.all([worker(), worker()]);
+      if (done) { Sync.kick(); if (typeof Merge !== 'undefined') Merge.kick(); }
+      return done;
+    })().catch(() => 0).finally(() => { this._run = null; });
+  },
+  // A tiny colour picture of a photo, for telling look-alikes apart (worked out once per photo, only when it is needed).
+  sigs: new Map(),
+  async sig(it) {
+    const k = it.id; if (!this.sigs.has(k)) { let g = null; try { g = await Photos.sig(it); } catch (_) {} this.sigs.set(k, g); }
+    return this.sigs.get(k);
+  },
   async src(s) {
     if (s.k === 'fam') { const f = (await Family.list()).find(m => m.k === s.v); return f && f.url; }
     if (s.k === 'mine') { const it = await DB.get(s.v); return it && blobURL(it); }
@@ -108,7 +154,8 @@ routes.journey = async (n, pg) => {
     if (!sel) { if (acts) acts.remove(); return; }
     if (!acts) { acts = document.createElement('div'); acts.id = 'dyacts'; acts.className = 'dy-acts'; document.body.append(acts); acts.onclick = act; }
     const big = cu && cu.big && sel.kind === 'photo' && cu.big.includes(sel.id);
-    acts.innerHTML = sel.kind === 'photo' ? B('earlier', '◀️', 'Before') + B('later', '▶️', 'After') + B('big', big ? '🔎' : '🔍', big ? 'Smaller' : 'Bigger') + B('out', '📦', 'Take out')
+    const shot = sel.kind === 'photo' && (its.find(i => i.id === sel.id) || {}).type === 'shot';
+    acts.innerHTML = sel.kind === 'photo' ? B('earlier', '◀️', 'Before') + B('later', '▶️', 'After') + B('big', big ? '🔎' : '🔍', big ? 'Smaller' : 'Bigger') + (shot ? B('words', '✏️', 'My words') : '') + B('out', '📦', 'Take out')
       : B('small', '➖', 'Smaller') + B('bigger', '➕', 'Bigger') + B('turn', '🔄', 'Turn') + B('bin', '🗑️', 'Bin');
     placeActs();
   }
@@ -153,7 +200,7 @@ routes.journey = async (n, pg) => {
   const findPage = id => jr.pages.findIndex(p => p.some(b => (b.cells || []).some(c => c.it.id === id) || (b.it && b.it.id === id)));
   const editPhotos = async (fn, follow) => {
     hist.push(JSON.stringify(cu));
-    if (!cu || !cu.manual) cu = { stk:{}, big:[], ...(cu || {}), manual:true, key:{}, place:{}, in:jr.order.filter(o => o.plain).map(o => o.id), out:[] };
+    if (!cu || !cu.manual) cu = { stk:{}, big:[], ...(cu || {}), manual:true, key:{}, place:{}, in:jr.order.filter(o => o.plain).map(o => o.id), out:jr.dropped.slice() };   // look-alikes Bao left out stay out
     fn(cu); await save(); await load();
     if (follow) { const k = findPage(follow); if (k >= 0) { pi = k; sel = { kind:'photo', id:follow }; } }
     await paintPage(); paintDrawer();
@@ -187,6 +234,12 @@ routes.journey = async (n, pg) => {
       if (a === 'later') return i >= o.length - 1 ? toast('This is the very last photo!') : putNear(id, o[i + 1].id, true);
       if (a === 'big') return editPhotos(c => { c.big = c.big || []; c.big = c.big.includes(id) ? c.big.filter(x => x !== id) : c.big.concat(id); }, id);
       if (a === 'out') { sel = null; Sound.play('boop'); return takeOut(id); }
+      if (a === 'words') {   // her own words for this photo (a grown-up can help type); empty takes the words away
+        const it = await DB.get(id); if (!it) return;
+        const t = prompt('What do you want to write about this photo?', it.diary || (it.bao ? Diary.words(it) : '')); if (t === null) return;
+        it.diary = t.trim().slice(0, 200); it.diaryMine = true; if (!it.diary) { delete it.diary; if (!it.bao) delete it.diaryMine; }
+        await DB.put(it); if (typeof Merge !== 'undefined') Merge.kick(); await load(); const k = findPage(id); if (k >= 0) pi = k; await paintPage(); return paintDrawer();
+      }
     } else {
       const i = sel.i;
       if (a === 'bin') { sel = null; Sound.play('boop'); return editStk(L => L.splice(i, 1)); }
@@ -270,6 +323,7 @@ routes.journey = async (n, pg) => {
   $('#jrnext').onclick = () => { if (pi < jr.pages.length - 1) { pi++; sel = null; Sound.play('pop'); paintPage(); } };
   const ro = new ResizeObserver(fit); ro.observe(stage); fit();
   await paintPage(); await paintDrawer();
+  Diary.write(its).then(async k => { if (k && $('#dypaper') === paper) { await load(); await paintPage(); } });   // her diary words, once they are written
   cleanup = () => {
     cancel(); ro.disconnect(); const a = $('#dyacts'); if (a) a.remove();
     document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cancel); document.removeEventListener('touchmove', noScroll);

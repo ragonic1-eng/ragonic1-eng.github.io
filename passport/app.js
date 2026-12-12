@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v56';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v57';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1156,15 +1156,27 @@ async function journeyOf(d, its, cu) {
   if (cu && cu.reset) cu = null;   // 'Start this day again' (kept as a dated note so the other device follows)   // what she arranged herself (Arrange my photos), if anything
   const C = cu || {}, inn = new Set(C.in || []), out = new Set(C.out || []), bigs = new Set(C.big || []), keyOf = C.key || {}, placeOf = C.place || {};
   const idx = Place.index(its), board = its.some(i => i.type === 'board'), live = new Set(its.map(i => i.id));
-  const main0 = i => i.type === 'snap' || (i.type === 'shot' && i.bao) || (i.type === 'stamp' && !board) || (i.type === 'photo' && board);
-  const plain0 = i => i.type === 'shot' && !i.bao && !(i.snapId && live.has(i.snapId)) && !(i.stampId && live.has(i.stampId));
+  const wordy = i => i.type === 'shot' && !!(i.bao || i.diary);   // a photo with her diary words
+  const main0 = i => i.type === 'snap' || wordy(i) || (i.type === 'stamp' && !board) || (i.type === 'photo' && board);
+  const plain0 = i => i.type === 'shot' && !wordy(i) && !(i.snapId && live.has(i.snapId)) && !(i.stampId && live.has(i.stampId));
   const cand = its.filter(i => main0(i) || plain0(i)), plain = i => plain0(i) && !inn.has(i.id);
-  const ents = cand.filter(i => !out.has(i.id) && !(C.manual && plain(i))).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:placeOf[it.id] || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
+  let ents = cand.filter(i => !out.has(i.id) && !(C.manual && plain(i))).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:placeOf[it.id] || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
+  // No look-alikes: when two of the day's photos look almost the same, only one goes in (the one with her words first), and a
+  // different photo from that place takes the empty spot. A photo she put in herself always stays.
+  const seen = [], alike = async it => { const g = await Diary.sig(it); return !!g && seen.some(o => Photos.same(g, o)); }, note = async it => { const g = await Diary.sig(it); if (g) seen.push(g); };
+  const drop = new Set();
+  if (!C.manual) {
+    for (const e of ents.filter(e => !e.plain).sort((a, b) => wordy(b.it) - wordy(a.it) || a.t - b.t)) { if (!inn.has(e.it.id) && await alike(e.it)) drop.add(e.it.id); else await note(e.it); }
+    ents = ents.filter(e => !drop.has(e.it.id));
+  }
   const secs = [];
   for (const e of ents) { const s = secs[secs.length - 1]; if (s && s.p.n === e.p.n) s.all.push(e); else secs.push({ p:e.p, t:e.t, all:[e] }); }
   for (const s of secs) {
     const keep = s.all.filter(e => !e.plain), extra = s.all.filter(e => e.plain), want = Math.min(extra.length, Math.max(0, 3 - keep.length));
-    for (let k = 0; k < want; k++) keep.push(extra[Math.floor((k + .5) * extra.length / want)]);   // spread over her time there
+    for (let k = 0; k < want; k++) {   // spread over her time there; a look-alike gives its spot to the nearest photo that is different
+      const at = Math.floor((k + .5) * extra.length / want), tryOrder = extra.map((e, i) => i).sort((a, b) => Math.abs(a - at) - Math.abs(b - at)).slice(0, 8);
+      for (const i of tryOrder) { const e = extra[i]; if (keep.includes(e) || await alike(e.it)) continue; keep.push(e); await note(e.it); break; }
+    }
     s.ents = keep.sort((a, b) => a.t - b.t); s.items = s.ents.map(e => e.it);
     for (const it of s.items) if (!it.w || !it.h) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
   }
@@ -1179,14 +1191,14 @@ async function journeyOf(d, its, cu) {
       blocks.push({ kind:'row', h, sec:s, cells:row.map(it => ({ it, w:ar(it) * h })) }); row = []; sum = 0;
     };
     for (const it of s.items) {
-      if (it.type === 'shot' && it.bao) {   // what Bao said goes next to the photo
+      if (wordy(it)) {   // her diary words go next to the photo, on a little note
         flush(true);
         const a = ar(it), ph = Math.min(400, 440 / a), pw = ph * a, tw = JR.W - pw - 60;
-        m.font = `500 34px ${FONT_D}`; const lines = []; let line = '';
-        for (const word of it.bao.split(/\s+/)) { const t = line ? line + ' ' + word : word; if (m.measureText(t).width > tw - 60 && line) { lines.push(line); line = word; } else line = t; }
+        m.font = `500 38px ${FONT_B}`; const lines = []; let line = '';
+        for (const word of Diary.words(it).split(/\s+/)) { const t = line ? line + ' ' + word : word; if (m.measureText(t).width > tw - 70 && line) { lines.push(line); line = word; } else line = t; }
         if (line) lines.push(line);
-        const show = lines.slice(0, 8); if (show.length < lines.length) show[7] += '…';
-        blocks.push({ kind:'bao', h:Math.max(ph, show.length * 46 + 110), sec:s, it, pw, ph, lines:show });
+        const show = lines.slice(0, 7); if (show.length < lines.length) show[6] += '…';
+        blocks.push({ kind:'bao', h:Math.max(ph, show.length * 54 + 70), sec:s, it, pw, ph, lines:show });
         continue;
       }
       const a = ar(it);
@@ -1221,7 +1233,7 @@ async function journeyOf(d, its, cu) {
   const order = secs.flatMap(s => s.ents.map(e => ({ id:e.it.id, t:e.t, p:s.p, plain:e.plain }))), shown = new Set(order.map(o => o.id));
   const last = Math.max(0, pages.length - 1), stk = {};   // her stickers, per page (a page that is gone gives its stickers to the last page)
   for (const [k, l] of Object.entries(C.stk || {})) { const kk = Math.min(+k, last); stk[kk] = (stk[kk] || []).concat(l); }
-  return { pages, stk, route:route.slice(0, 8), order, shelf:cand.filter(i => !shown.has(i.id)).sort((a, b) => Place.time(a, idx) - Place.time(b, idx)) };
+  return { pages, stk, route:route.slice(0, 8), order, dropped:[...drop], shelf:cand.filter(i => !shown.has(i.id)).sort((a, b) => Place.time(a, idx) - Place.time(b, idx)) };
 }
 async function drawJourney(ctx, p) {
   const d = p.d, B = p.blocks, last = B[B.length - 1];
@@ -1260,16 +1272,18 @@ async function drawJourney(ctx, p) {
         x += c.w + JR.GAP;
       }
     } else {
-      const img = await blobToImage(b.it.blob), bx = JR.X0 + b.pw + 60, bw = JR.W - b.pw - 60, bh = b.lines.length * 46 + 100;
+      const img = await blobToImage(b.it.blob), bx = JR.X0 + b.pw + 60, bw = JR.W - b.pw - 60, bh = b.lines.length * 54 + 70, by = b.y + Math.max(0, (b.ph - bh) / 2);
       p.hits.push({ id:b.it.id, x:JR.X0, y:b.y, w:b.pw, h:b.ph });
       ctx.save(); ctx.translate(JR.X0 + b.pw / 2, b.y + b.ph / 2); ctx.rotate(-.014);
       ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6; ctx.fillStyle = '#fff'; ctx.fillRect(-b.pw / 2, -b.ph / 2, b.pw, b.ph);
       ctx.shadowColor = 'transparent'; drawCover(ctx, img, -b.pw / 2 + 12, -b.ph / 2 + 12, b.pw - 24, b.ph - 24); ctx.restore();
-      ctx.fillStyle = '#fff3d6'; roundRect(ctx, bx, b.y, bw, bh, 36); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(bx + 4, b.y + 50); ctx.lineTo(bx - 34, b.y + 76); ctx.lineTo(bx + 4, b.y + 96); ctx.fill();
-      try { const bao = await loadImg(BAO('wave')); ctx.drawImage(bao, bx + 22, b.y + 12, 64, 64); } catch (_) {}
-      ctx.textAlign = 'left'; ctx.fillStyle = '#b0762a'; ctx.font = `700 32px ${FONT_D}`; ctx.fillText('Bao told me…', bx + 98, b.y + 56);
-      ctx.fillStyle = '#2b2340'; ctx.font = `500 34px ${FONT_D}`; b.lines.forEach((l, i) => ctx.fillText(l, bx + 30, b.y + 116 + i * 46));
+      // a page from her notebook: ruled lines, her words in pencil-blue, a strip of tape on top
+      ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(.008); ctx.translate(-bw / 2, -bh / 2);
+      ctx.shadowColor = 'rgba(0,0,0,.14)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5; ctx.fillStyle = '#fffdf3'; roundRect(ctx, 0, 0, bw, bh, 14); ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(90,150,210,.32)'; ctx.lineWidth = 2; b.lines.forEach((l, i) => { ctx.beginPath(); ctx.moveTo(22, 76 + i * 54); ctx.lineTo(bw - 22, 76 + i * 54); ctx.stroke(); });
+      ctx.textAlign = 'left'; ctx.fillStyle = '#27407a'; ctx.font = `500 38px ${FONT_B}`; b.lines.forEach((l, i) => ctx.fillText(l, 34, 64 + i * 54));
+      ctx.font = '40px serif'; ctx.textAlign = 'right'; ctx.fillText('✏️', bw - 14, bh - 12);
+      ctx.restore(); tape(ctx, bx + bw / 2 - 60, by - 16, 120, 32, -.05, d.c);
     }
   }
 }
@@ -1396,7 +1410,7 @@ function wrapText(ctx, t, x, y, maxW, lh) {
   if (line) ctx.fillText(line, x, yy);
 }
 routes.book = async () => {
-  const pages = await bookPages();
+  let pages = await bookPages();
   app.innerHTML = `<div class="screen">
     ${bar('My Memory Book', `${pages.length} pages so far — it grows every day!`)}
     <div class="book-actions">
@@ -1408,6 +1422,9 @@ routes.book = async () => {
     <div class="pages" id="pages">${pages.map((p, i) => `<div class="page-th" data-i="${i}"><canvas></canvas><span>${i + 1}${p.label ? ' · ' + p.label : ''}</span></div>`).join('')}</div>
   </div>`;
   let alive = true; cleanup = () => alive = false;
+  // Her diary words for the photos Bao talked about are written now (once each), then the pages are shown again.
+  const writing = Diary.write(await DB.all(), (k, n) => { const e = $('#pdfnote'); if (alive && e && !$('#share')) e.textContent = `✏️ Writing my diary… ${k} of ${n}`; })
+    .then(n => { if (n && alive && location.hash.startsWith('#/book') && !$('#pdf').disabled) { cleanup(); routes.book(); } return n; });
   const firstJ = pages.find(p => p.kind === 'journey' && p.d.n === taipeiToday()) || pages.find(p => p.kind === 'journey');
   $('#arr').onclick = () => go(`#/journey/${firstJ ? firstJ.d.n : taipeiToday() || 1}`);
   $$('.page-th').forEach(t => { const p = pages[+t.dataset.i]; if (p.kind === 'journey') { t.classList.add('tap'); t.onclick = () => go(`#/journey/${p.d.n}/${p.k}`); } });   // tap a journey page to arrange it
@@ -1420,6 +1437,7 @@ routes.book = async () => {
   })();
   $('#pdf').onclick = async () => {
     const btn = $('#pdf'); btn.disabled = true; const prog = $('#prog'); prog.hidden = false;
+    if (await writing) pages = await bookPages();   // with her new diary words
     const jpgs = [];
     for (let i = 0; i < pages.length; i++) {
       const c = await renderPage(pages[i]);
