@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v60';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v61';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1202,8 +1202,9 @@ async function bookPages() {
     if (!its.length) continue;
     const jr = await journeyOf(d, its);
     pages.push({ kind:'divider', d, route:jr.route });
-    jr.pages.forEach((blocks, k) => pages.push({ kind:'journey', d, blocks, more:k > 0, k, stk:jr.stk[k], label:'My diary ✂️' }));
-    const draws = its.filter(i => i.type === 'drawing');
+    jr.pages.forEach((blocks, k) => pages.push({ kind:'journey', d, blocks, more:k > 0, k, stk:jr.stk[k], ink:jr.ink[k], label:'My diary ✂️' }));
+    const draws = [];   // a drawing she left empty gets no page
+    for (const it of its.filter(i => i.type === 'drawing')) if (!(await blankPic(it))) draws.push(it);
     for (const it of draws) if (!it.w) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
     for (let k = 0; k < draws.length;) {   // wide drawings share a page two by two
       const two = draws[k].w > draws[k].h && draws[k + 1] && draws[k + 1].w > draws[k + 1].h;
@@ -1216,6 +1217,20 @@ async function bookPages() {
   }
   pages.push({ kind:'end' });
   return pages;
+}
+const blanks = new Map();
+async function blankPic(it) {   // true when a drawing has (almost) nothing drawn on it
+  if (!blanks.has(it.id)) {
+    let b = false;
+    try {
+      const im = await blobToImage(it.blob), c = document.createElement('canvas'); c.width = 80; c.height = Math.max(1, Math.round(80 * im.height / im.width));
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); const px = g.getImageData(0, 0, c.width, c.height).data; let ink = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 20 && px[i] + px[i + 1] + px[i + 2] < 690) ink++;
+      b = ink / (px.length / 4) < .002;
+    } catch (_) {}
+    blanks.set(it.id, b);
+  }
+  return blanks.get(it.id);
 }
 /* The day's story for the Memory Book: what she photographed, in the order it happened, with a signpost for each place.
    In: decorated photos, photos Bao talked about, stamps (when there is no sticker page) and Stamp Maker photos.
@@ -1234,9 +1249,15 @@ async function journeyOf(d, its, cu) {
   // No look-alikes: when two of the day's photos look almost the same, only one goes in (the one with her words first), and a
   // different photo from that place takes the empty spot. A photo she put in herself always stays.
   // The same goes for two photos of the same kind of thing (three photos of her socks): the first one stays.
+  // Photos taken a few seconds apart (a burst) only need to look roughly alike.
   const seen = [], things = new Set(), tk = it => Diary.thingKey(it);
-  const alike = async it => { if (tk(it) && things.has(tk(it))) return true; const g = await Diary.sig(it); return !!g && seen.some(o => Photos.same(g, o)); };
-  const note = async it => { const g = await Diary.sig(it); if (g) seen.push(g); if (tk(it)) things.add(tk(it)); };
+  const dif = (a, b) => { let s = 0; for (let i = 0; i < a.small.length; i++) s += Math.abs(a.small[i] - b.small[i]); return s / a.small.length; };
+  const alike = async it => {
+    if (tk(it) && things.has(tk(it))) return true;
+    const g = await Diary.sig(it); if (!g) return false;
+    return seen.some(o => Photos.same(g, o.g) || (Math.abs((it.created || 0) - o.t) < 20000 && dif(g, o.g) < 32));
+  };
+  const note = async it => { const g = await Diary.sig(it); if (g) seen.push({ g, t:it.created || 0 }); if (tk(it)) things.add(tk(it)); };
   const drop = new Set();
   if (!C.manual) {
     for (const e of ents.filter(e => !e.plain).sort((a, b) => wordy(b.it) - wordy(a.it) || a.t - b.t)) { if (!inn.has(e.it.id) && await alike(e.it)) drop.add(e.it.id); else await note(e.it); }
@@ -1260,7 +1281,7 @@ async function journeyOf(d, its, cu) {
     for (const it of s.items) if (!it.w || !it.h) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
   }
   // Blocks: a signpost, then rows of photos that fill the page width (2 wide photos or 3 tall ones in a row).
-  const m = document.createElement('canvas').getContext('2d'), blocks = [], ar = it => Math.min(1.9, Math.max(.5, it.w / it.h));
+  const m = document.createElement('canvas').getContext('2d'), blocks = [], ar = it => Math.min(1.9, Math.max(.68, it.w / it.h));
   for (const s of secs) {
     blocks.push({ kind:'head', h:JR.HEAD, sec:s });
     let row = [], sum = 0;
@@ -1289,13 +1310,25 @@ async function journeyOf(d, its, cu) {
     flush(true);
     // A place with one short row: its name sits beside the photos instead of above them, so three places fit on a page.
     const mine = blocks.filter(b => b.sec === s), r = mine[1];
-    if (mine.length === 2 && r.kind === 'row' && r.cells.reduce((w, c) => w + c.w + JR.GAP, 0) <= JR.W - JR.SIDE) { blocks.splice(blocks.indexOf(mine[0]), 1); r.side = true; r.h = Math.max(r.h, 200); }
+    if (mine.length === 2 && r.kind === 'row' && r.cells.reduce((w, c) => w + c.w + JR.GAP, 0) <= JR.W - JR.SIDE) {
+      blocks.splice(blocks.indexOf(mine[0]), 1); r.side = true;
+      const sum = r.cells.reduce((t, c) => t + ar(c.it), 0); r.h = Math.max(200, Math.min(450, (JR.W - JR.SIDE - JR.GAP * (r.cells.length - 1)) / sum)); r.cells = r.cells.map(c => ({ ...c, w:ar(c.it) * r.h }));   // as big as the space beside the name allows
+    }
+  }
+  // Stops with just one photo (and no words) stand side by side, two or three in a row, each with its own name tag,
+  // instead of one small photo per row with empty space beside it.
+  const one = b => b && b.kind === 'row' && b.side && b.cells.length === 1;
+  for (let i = 0; i < blocks.length; i++) {
+    if (!one(blocks[i]) || !one(blocks[i + 1])) continue;
+    const run = [blocks[i], blocks[i + 1]]; if (one(blocks[i + 2])) run.push(blocks[i + 2]);
+    const w = (JR.W - JR.GAP * (run.length - 1)) / run.length;
+    blocks.splice(i, run.length, { kind:'solos', side:true, h:Math.min(540, w / .75 + 70), sec:run[0].sec, cells:run.map(r => ({ it:r.cells[0].it, w, sec:r.sec })) });
   }
   // Pages: a signpost never sits alone at the bottom, and a place that runs over gets its signpost again.
-  // Photo rows may shrink a little (to 85%) so one more row fits instead of starting a nearly empty page; what is left
+  // Photo rows may shrink a little (to 75%) so one more row fits instead of starting a nearly empty page; what is left
   // over on a page is shared out between the rows.
   const pages = [], avail = JR.BOT - JR.TOP, soft = b => b.kind === 'row';
-  const fits = list => list.reduce((t, b) => t + (soft(b) ? b.h * .85 : b.h) + JR.GAP, -JR.GAP) <= avail;
+  const fits = list => list.reduce((t, b) => t + (soft(b) ? b.h * .75 : b.h) + JR.GAP, -JR.GAP) <= avail;
   let page = null;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i], group = b.kind === 'head' && blocks[i + 1] ? [b, blocks[i + 1]] : [b];
@@ -1312,7 +1345,36 @@ async function journeyOf(d, its, cu) {
   const order = secs.flatMap(s => s.ents.map(e => ({ id:e.it.id, t:e.t, p:s.p, plain:e.plain }))), shown = new Set(order.map(o => o.id));
   const last = Math.max(0, pages.length - 1), stk = {};   // her stickers, per page (a page that is gone gives its stickers to the last page)
   for (const [k, l] of Object.entries(C.stk || {})) { const kk = Math.min(+k, last); stk[kk] = (stk[kk] || []).concat(l); }
-  return { pages, stk, route:route.slice(0, 8), order, dropped:[...drop], shelf:cand.filter(i => !shown.has(i.id)).sort((a, b) => Place.time(a, idx) - Place.time(b, idx)) };
+  pages.forEach((pg, k) => { if (stk[k] === undefined) stk[k] = autoStk(pg, d, k); });
+  const ink = {}; for (const [k, l] of Object.entries(C.ink || {})) { const kk = Math.min(+k, last); ink[kk] = (ink[kk] || []).concat(l); }   // what she drew on the pages   // Bao's starter stickers; once she changes a page, they are hers
+  return { pages, stk, ink, route:route.slice(0, 8), order, dropped:[...drop], shelf:cand.filter(i => !shown.has(i.id)).sort((a, b) => Place.time(a, idx) - Place.time(b, idx)) };
+}
+// A few stickers from the day's things (and some happy ones), put only in the empty spaces of a diary page, never on a photo
+// or her words. They are ordinary stickers: she can move them, make them bigger or throw them in the bin.
+function autoStk(pg, d, k) {
+  const used = [];   // what is on the page: [x0, y0, x1, y1]
+  for (const b of pg) {
+    if (b.kind === 'head') used.push([JR.TRAIL - 60, b.y, PAGE_W - 360, b.y + JR.HEAD]);
+    else if (b.kind === 'solos') used.push([JR.TRAIL - 60, b.y - 24, PAGE_W - 40, b.y + b.h + 10]);
+    else if (b.kind === 'row') {
+      const tot = b.cells.reduce((s, c) => s + c.w, 0) + JR.GAP * (b.cells.length - 1), x = b.side ? JR.X0 + JR.SIDE + (JR.W - JR.SIDE - tot) / 2 : JR.X0 + (JR.W - tot) / 2;
+      used.push([x - 20, b.y - 24, x + tot + 20, b.y + b.h + 10]); if (b.side) used.push([JR.TRAIL - 60, b.y, JR.X0 + JR.SIDE, b.y + b.h]);
+    } else used.push([JR.X0 - 10, b.y - 20, PAGE_W - 40, b.y + Math.max(b.ph, b.h) + 10]);
+  }
+  used.push([0, 0, PAGE_W, JR.TOP - 20], [0, PAGE_H - 190, 200, PAGE_H]);   // the banner, and Bao peeking at the bottom
+  const free = (x, y, r) => x - r > 20 && x + r < PAGE_W - 20 && y - r > JR.TOP - 20 && y + r < PAGE_H - 60 && !used.some(u => x + r > u[0] && x - r < u[2] && y + r > u[1] && y - r < u[3]);
+  let seed = d.n * 97 + k * 31 + 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const things = d.bingo.map(([, en]) => slug(en)).filter(v => Diary.ICONS.includes(v)), happy = ['⭐', '🌈', '💖', '🌟', '🎉', '🍀'];
+  const out = [];
+  for (let tries = 0; tries < 400 && out.length < 4; tries++) {
+    const r = 55 + rnd() * 35, x = 40 + rnd() * (PAGE_W - 80), y = JR.TOP + rnd() * (PAGE_H - JR.TOP - 60);
+    if (!free(x, y, r) || out.some(s => Math.hypot(s.x * PAGE_W - x, s.y * PAGE_H - y) < 260)) continue;
+    used.push([x - r, y - r, x + r, y + r]);
+    const icon = out.length % 2 === 0 && things.length;
+    out.push(icon ? { k:'icon', v:things[(k * 3 + out.length) % things.length], x:+(x / PAGE_W).toFixed(4), y:+(y / PAGE_H).toFixed(4), s:+(r * 2 / PAGE_W).toFixed(4), r:Math.round(rnd() * 24 - 12), auto:1 }
+      : { k:'emo', v:happy[(k + out.length) % happy.length], x:+(x / PAGE_W).toFixed(4), y:+(y / PAGE_H).toFixed(4), s:+(r * 1.7 / PAGE_W).toFixed(4), r:Math.round(rnd() * 24 - 12), auto:1 });
+  }
+  return out;
 }
 async function drawJourney(ctx, p) {
   const d = p.d, B = p.blocks, last = B[B.length - 1];
@@ -1341,7 +1403,27 @@ async function drawJourney(ctx, p) {
       ctx.fillStyle = '#8a7f6a'; ctx.font = `400 30px ${FONT_B}`; ctx.fillText(Place.clock(b.sec.t), JR.X0, yy + 48);
     };
     if (b.kind === 'head') sign(false);
-    else if (b.kind === 'row') {
+    else if (b.kind === 'solos') {   // two or three stops in a row: a name tag over each photo
+      let x = JR.X0;
+      for (const c of b.cells) {
+        const road = c.sec.p.e === '🚗', ph = b.h - 70, img = await blobToImage(c.it.blob), rot = [-.014, .012, -.008, .016][n++ % 4];
+        if (c === b.cells[0]) {   // the stop's dot on the trail
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(JR.TRAIL, b.y + 30, 44, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = road ? '#b9b2a3' : d.c; ctx.beginPath(); ctx.arc(JR.TRAIL, b.y + 30, 35, 0, Math.PI * 2); ctx.fill();
+          ctx.font = '40px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.sec.p.e, JR.TRAIL, b.y + 33); ctx.textBaseline = 'alphabetic';
+        }
+        pill(ctx, c.sec.p.n, x + c.w / 2, b.y + 28, 30, road ? '#cfc8b8' : d.c, { fill:road ? '#f6f3ec' : mix(d.c, .86), ink:road ? '#6f6a5e' : '#2b2340', w:700, maxW:c.w - 50 });
+        ctx.fillStyle = '#8a7f6a'; ctx.font = `500 24px ${FONT_B}`; ctx.textAlign = 'center'; ctx.fillText(Place.clock(c.sec.t), x + c.w / 2, b.y + 82);
+        const py = b.y + 96, h2 = ph - 26;
+        ctx.save(); ctx.translate(x + c.w / 2, py + h2 / 2); ctx.rotate(rot);
+        if (c.it.type === 'stamp') drawContain(ctx, img, -c.w / 2, -h2 / 2, c.w, h2);
+        else { ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6; ctx.fillStyle = '#fff'; ctx.fillRect(-c.w / 2, -h2 / 2, c.w, h2);
+          ctx.shadowColor = 'transparent'; drawCover(ctx, img, -c.w / 2 + 12, -h2 / 2 + 12, c.w - 24, h2 - 24); }
+        ctx.restore();
+        p.hits.push({ id:c.it.id, x, y:py, w:c.w, h:h2 });
+        x += c.w + JR.GAP;
+      }
+    } else if (b.kind === 'row') {
       if (b.side) sign(true);
       const total = b.cells.reduce((s, c) => s + c.w, 0) + JR.GAP * (b.cells.length - 1); let x = b.side ? JR.X0 + JR.SIDE + (JR.W - JR.SIDE - total) / 2 : JR.X0 + (JR.W - total) / 2;
       for (const c of b.cells) {
@@ -1483,6 +1565,7 @@ async function renderPage(p) {
   } else if (p.kind === 'journey') {
     await drawJourney(ctx, p);
     if (ART.bao.peek) { const im = ART.bao.peek, w = 170, h = w * im.height / im.width; ctx.drawImage(im, 14, PAGE_H - h - 4, w, h); }   // Bao peeking up at the bottom of the trail
+    if (p.ink && p.ink.length && typeof Diary !== 'undefined') Diary.ink(ctx, p.ink);
     if (p.stk && p.stk.length && typeof Diary !== 'undefined') await Diary.bake(ctx, p.stk);
   } else if (p.kind === 'drawings') {
     dayHeader(ctx, d, 'My drawings');

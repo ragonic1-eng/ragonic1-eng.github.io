@@ -1322,3 +1322,9 @@ body[data-screen="journey"] #app{padding:calc(10px + var(--safe-t)) 12px calc(10
 .cam-msg #cwake{margin:10px 0 4px;min-height:72px;padding:0 28px;font-size:22px;background:var(--c,#e0566f);color:#fff}
 
 @media (max-width:430px){.dy-acts{gap:6px;padding:6px}.dy-acts button{width:60px;height:64px}}
+/* Make my diary: drawing on the page */
+.dy-paper canvas.dy-ink{pointer-events:none}
+.dy.inking .dy-paper canvas{cursor:crosshair}.dy.inking .dy-s{pointer-events:none}
+.dy-ink-c i{display:block;width:52px;height:52px;border-radius:50%;box-shadow:inset 0 0 0 3px rgba(0,0,0,.12)}
+.dy-ink-w i{display:block;border-radius:50%;min-width:8px;min-height:8px}
+.dy-ink-c.on,.dy-ink-w.on{outline:4px solid var(--c);outline-offset:2px}
