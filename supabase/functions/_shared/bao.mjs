@@ -178,10 +178,18 @@ How to write it
 - Never copy anything private (a passport, a ticket, numbers on a screen, a car plate, a house number). If the photo is too dark or blurry to tell, write a happy line about being at the place.
 - Only what the photo, the place and Bao's words show. Never make up an event.
 
-Answer with the diary line only.`;
+Answer in exactly two lines:
+THING: the one main thing the photo shows, in one to three plain lowercase words, singular, like white sock, sheep, strawberry, noodle cup, cai shen ye statue, train window
+then the diary line on the next line, with no label.`;
 export function cleanDiaryAsk(d) {
   const one = (v, n) => text(v, n).replace(/[\u0000-\u001f<>{}\[\]|`]/g, ' ').replace(/\s+/g, ' ').trim();
   const place = one(d?.place, 60); return { place: /\d[.,]\d/.test(place) ? '' : place, day: one(d?.day, 60), bao: one(d?.bao, 600) };
+}
+// The model's answer: 'THING: …' (so the Memory Book can leave out repeats of the same thing), then her diary line.
+export function splitDiary(s) {
+  const m = String(s || '').match(/^\s*THING\s*:\s*([^\n]*)\n([\s\S]*)$/i);
+  if (!m) return { thing: '', line: cleanDiary(s) };
+  return { thing: m[1].toLowerCase().replace(/[^a-z0-9 '-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40), line: cleanDiary(m[2]) };
 }
 export function cleanDiary(s) {
   return cleanAnswer(text(s, 2000).replace(/\[\[[^\]]*\]\]/g, ' ').replace(/\([^)]{0,40}\)/g, ' ')).replace(/^["'“”]+|["'“”]+$/g, '').replace(/\s+([,.!?])/g, '$1').trim().slice(0, 240);
@@ -248,8 +256,8 @@ export function createBaoHandler({ env, fetcher = fetch }) {
         if (!r.ok && r.status !== 429 && model !== BACKUP) { log('PROVIDER', model + ' HTTP ' + r.status); model = BACKUP; r = await callModel(relay, model, DIARY, messages, image); }
         if (!r.ok) { log('PROVIDER', 'HTTP ' + r.status); return reply(r.status === 429 ? 429 : 502, { error: 'Try again soon.' }); }
         const m = await r.json(), g = isGpt(model);
-        const line = cleanDiary(g ? (typeof m?.choices?.[0]?.message?.content === 'string' ? m.choices[0].message.content : '') : (Array.isArray(m?.content) ? m.content : []).filter(b => b?.type === 'text').map(b => b.text || '').join(' '));
-        return reply(200, { diary: line });
+        const { thing, line } = splitDiary(g ? (typeof m?.choices?.[0]?.message?.content === 'string' ? m.choices[0].message.content : '') : (Array.isArray(m?.content) ? m.content : []).filter(b => b?.type === 'text').map(b => b.text || '').join('\n'));
+        return reply(200, { diary: line, thing });
       }
       const system = SYSTEM + '\n\nAbout her right now (from the app): ' + JSON.stringify({ name: ctx.name, tripDay: ctx.today || 'not on the trip yet', localTime: ctx.time, screen: ctx.screen, where: ctx.where, heading: ctx.heading, game: ctx.game || 'none', likes: ctx.likes, drinkReminder: ctx.drink, madeToday: ctx.made }) + '\nTrip plan: ' + JSON.stringify(ctx.days);
       let model = (env('BAO_MODEL') || MODEL).trim(), response = await callModel(relay, model, system, messages, image);
