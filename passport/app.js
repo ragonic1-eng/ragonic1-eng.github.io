@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v57';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v58';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1074,7 +1074,7 @@ routes.journal = async n => {
   cleanup = () => { if (dirty) save(true); };
 };
 async function renderJournalPage(n, st, padCanvas) {
-  const d = dayOf(n); await fontsReady();
+  const d = dayOf(n); await fontsReady(); await bookArt();
   const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
   const ctx = c.getContext('2d'); paperBG(ctx, '#fffaf0');
   dayHeader(ctx, d, 'My Day');
@@ -1101,10 +1101,67 @@ async function renderJournalPage(n, st, padCanvas) {
 /* =========================================================== PAGE ART helpers */
 function fontsReady() { return document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve(); }
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+/* Book art in a bright school-reader style: painted scenes and Bao poses (art/book, painted for this app), bubbly
+   candy-coloured titles with a white rim, rounded label tags and speech bubbles. Her own photos are never changed. */
+const ART = { day:{}, bao:{} };
+let artLoad = null;
+function bookArt() {
+  const get = async (set, key, file) => { try { set[key] = await loadImg(`art/book/${file}.webp`); } catch (_) {} };
+  return artLoad || (artLoad = Promise.all([get(ART, 'cover', 'cover'), get(ART, 'end', 'end'), ...DAYS.map(d => get(ART.day, d.n, 'day' + d.n)), ...['cheer', 'wave', 'write', 'peek'].map(n => get(ART.bao, n, 'bao-' + n))]));
+}
+const CANDY = ['#ff4f7b', '#ffaa1d', '#22a9f0', '#43c143', '#9b5cf6', '#ff7a2f'];
+function mix(hex, t, to = 255) {   // hex colour moved t of the way to white (to = 255) or black (to = 0)
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (to - v) * t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+// A word in fat, bouncy letters: each letter its own colour, a white rim, a dark edge and a soft drop shadow.
+function bubbleText(ctx, text, cx, y, size, o = {}) {
+  const cols = o.cols || CANDY, edge = o.edge || '#3a2a63';
+  ctx.save(); ctx.font = `700 ${size}px ${FONT_D}`;
+  let ws = [...text].map(ch => ctx.measureText(ch).width), sp = size * .01, total = ws.reduce((a, b) => a + b, 0) + sp * (ws.length - 1);
+  if (o.maxW && total > o.maxW) { size *= o.maxW / total; ctx.font = `700 ${size}px ${FONT_D}`; ws = [...text].map(ch => ctx.measureText(ch).width); sp = size * .01; total = o.maxW; }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+  let x = o.left ? cx : cx - total / 2, k = 0;
+  const pos = [...text].map((ch, i) => { const p = { ch, x:x + ws[i] / 2, r:ch === ' ' ? 0 : (i % 2 ? 1 : -1) * (o.tilt ?? .07) * (.6 + (i * 37 % 5) / 10), dy:(i % 2 ? -1 : 1) * size * (o.bounce ?? .035), col:ch === ' ' ? null : cols[k++ % cols.length] }; x += ws[i] + sp; return p; });
+  const each = f => pos.forEach(p => { if (!p.col) return; ctx.save(); ctx.translate(p.x, y + p.dy); ctx.rotate(p.r); f(p); ctx.restore(); });
+  each(p => { ctx.strokeStyle = ctx.fillStyle = 'rgba(40,20,70,.28)'; ctx.lineWidth = size * .3; ctx.strokeText(p.ch, size * .05, size * .08); });
+  each(p => { ctx.strokeStyle = edge; ctx.lineWidth = size * .3; ctx.strokeText(p.ch, 0, 0); });
+  each(p => { ctx.strokeStyle = '#fff'; ctx.lineWidth = size * .16; ctx.strokeText(p.ch, 0, 0); });
+  each(p => { const g = ctx.createLinearGradient(0, -size * .75, 0, 0); g.addColorStop(0, p.col.startsWith('#') ? mix(p.col, .45) : p.col); g.addColorStop(.55, p.col); g.addColorStop(1, p.col.startsWith('#') ? mix(p.col, .18, 0) : p.col); ctx.fillStyle = g; ctx.fillText(p.ch, 0, 0); });
+  each(p => { ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(-size * .13, -size * .52, size * .07, size * .035, -.5, 0, Math.PI * 2); ctx.fill(); });
+  ctx.restore();
+  return size;
+}
+// A rounded label tag (like the section tags in a school reader): coloured border, light fill, dark words.
+function pill(ctx, text, cx, y, size, col, o = {}) {
+  ctx.save(); ctx.font = `${o.w || 600} ${size}px ${o.font || FONT_D}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = Math.min(ctx.measureText(text).width, o.maxW || 1e9) + size * 1.3, h = size * 1.75, x = o.left ? cx : cx - w / 2;
+  ctx.shadowColor = 'rgba(40,20,70,.18)'; ctx.shadowOffsetY = 5; ctx.shadowBlur = 8;
+  ctx.fillStyle = o.fill || '#fff'; roundRect(ctx, x, y - h / 2, w, h, h / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = col; ctx.lineWidth = size * .14; ctx.stroke();
+  ctx.fillStyle = o.ink || '#2b2340'; ctx.fillText(text, x + w / 2, y + size * .06, o.maxW || undefined);
+  ctx.restore();
+  return w;
+}
 function paperBG(ctx, col) {
-  ctx.fillStyle = col; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-  ctx.fillStyle = 'rgba(120,90,40,.10)';
+  const g = ctx.createLinearGradient(0, 0, 0, PAGE_H); g.addColorStop(0, col); g.addColorStop(1, '#fff1dc');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+  ctx.fillStyle = 'rgba(120,90,40,.08)';
   for (let y = 18; y < PAGE_H; y += 34) for (let x = 18; x < PAGE_W; x += 34) { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); }
+}
+// The grassy wave along the bottom of a day's page, with little flowers.
+function grass(ctx, d) {
+  ctx.save(); const y0 = PAGE_H - 78;
+  ctx.fillStyle = mix(d.c, .78); ctx.beginPath(); ctx.moveTo(0, PAGE_H);
+  for (let x = 0; x <= PAGE_W; x += 20) ctx.lineTo(x, y0 + Math.sin(x / 95) * 12);
+  ctx.lineTo(PAGE_W, PAGE_H); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = mix(d.c, .45); ctx.lineWidth = 4; ctx.stroke();
+  [[60, '#ff6f91'], [330, '#ffc233'], [910, '#7cc7ff'], [1180, '#ff8a3d']].forEach(([x, c]) => {
+    const y = y0 + 34 + Math.sin(x / 95) * 12; ctx.fillStyle = c;
+    for (let a = 0; a < 5; a++) { ctx.beginPath(); ctx.arc(x + Math.cos(a * 1.257) * 11, y + Math.sin(a * 1.257) * 11, 9, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#fff6c2'; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.restore();
 }
 function tape(ctx, x, y, w, h, rot, col) {
   ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(rot); ctx.globalAlpha = .7;
@@ -1113,14 +1170,27 @@ function tape(ctx, x, y, w, h, rot, col) {
   ctx.restore();
 }
 function dayHeader(ctx, d, sub) {
-  ctx.fillStyle = d.c; roundRect(ctx, 60, 60, PAGE_W - 120, 210, 40); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = `600 36px ${FONT_D}`; ctx.fillText(`DAY ${d.n} · ${d.wd.toUpperCase()} · ${prettyDate(d.date).toUpperCase()}`, 110, 128);
-  ctx.font = `700 70px ${FONT_D}`; ctx.fillText(sub || d.title, 110, 216);
-  ctx.font = '130px serif'; ctx.textAlign = 'right'; ctx.fillText(d.emoji, PAGE_W - 100, 225);
+  // a puffy banner in the day's colour with a stitched edge, and the day's painted scene in a round window
+  ctx.save();
+  ctx.shadowColor = 'rgba(40,20,70,.22)'; ctx.shadowOffsetY = 8; ctx.shadowBlur = 14;
+  const g = ctx.createLinearGradient(0, 56, 0, 276); g.addColorStop(0, mix(d.c, .25)); g.addColorStop(1, d.c);
+  ctx.fillStyle = g; roundRect(ctx, 50, 56, PAGE_W - 100, 220, 60); ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 4; ctx.setLineDash([14, 10]); roundRect(ctx, 66, 72, PAGE_W - 132, 188, 48); ctx.stroke(); ctx.setLineDash([]);
+  pill(ctx, `DAY ${d.n} · ${d.wd.toUpperCase()} · ${prettyDate(d.date).toUpperCase()}`, 104, 124, 28, '#fff', { left:true, ink:mix(d.c, .3, 0), fill:'#fff' });
+  ctx.restore();
+  bubbleText(ctx, sub || d.title, 112, 236, 76, { left:true, cols:['#ffffff'], edge:mix(d.c, .45, 0), maxW:PAGE_W - 470, tilt:.035, bounce:.02 });
+  const img = ART.day[d.n], cx = PAGE_W - 170, cy = 166, r = 118;
+  ctx.save(); ctx.shadowColor = 'rgba(40,20,70,.25)'; ctx.shadowOffsetY = 6; ctx.shadowBlur = 12;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fill(); ctx.shadowColor = 'transparent';
+  if (img) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip(); drawCover(ctx, img, cx - r * 1.33, cy - r, r * 2.66, r * 2); }
+  else { ctx.font = '130px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.emoji, cx, cy + 8); }
+  ctx.restore();
+  ctx.strokeStyle = mix(d.c, .2); ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.stroke();
 }
 function footer(ctx, d) {
-  ctx.fillStyle = '#9a8f7a'; ctx.font = `400 28px ${FONT_B}`; ctx.textAlign = 'center';
-  ctx.fillText(`${d ? d.title + ' · ' : ''}Taiwan · December 2026`, PAGE_W / 2, PAGE_H - 50);
+  if (d) grass(ctx, d);
+  ctx.fillStyle = d ? mix(d.c, .5, 0) : '#9a8f7a'; ctx.font = `500 28px ${FONT_B}`; ctx.textAlign = 'center';
+  ctx.fillText(`${d ? d.title + ' · ' : ''}Taiwan · December 2026`, PAGE_W / 2, PAGE_H - 24);
 }
 
 /* =========================================================== MEMORY BOOK */
@@ -1198,7 +1268,7 @@ async function journeyOf(d, its, cu) {
         for (const word of Diary.words(it).split(/\s+/)) { const t = line ? line + ' ' + word : word; if (m.measureText(t).width > tw - 70 && line) { lines.push(line); line = word; } else line = t; }
         if (line) lines.push(line);
         const show = lines.slice(0, 7); if (show.length < lines.length) show[6] += '…';
-        blocks.push({ kind:'bao', h:Math.max(ph, show.length * 54 + 70), sec:s, it, pw, ph, lines:show });
+        blocks.push({ kind:'bao', h:Math.max(ph, show.length * 54 + 110), sec:s, it, pw, ph, lines:show });
         continue;
       }
       const a = ar(it);
@@ -1245,14 +1315,21 @@ async function drawJourney(ctx, p) {
   for (const b of B) {
     const sign = side => {
       const road = b.sec.p.e === '🚗', cy = b.y + 50;
-      ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.arc(JR.TRAIL, cy, 56, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = road ? '#b9b2a3' : d.c; ctx.beginPath(); ctx.arc(JR.TRAIL, cy, 46, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.shadowColor = 'rgba(40,20,70,.2)'; ctx.shadowOffsetY = 4; ctx.shadowBlur = 8;
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(JR.TRAIL, cy, 58, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      const rg = ctx.createRadialGradient(JR.TRAIL - 14, cy - 18, 6, JR.TRAIL, cy, 48); rg.addColorStop(0, road ? '#e2ddd2' : mix(d.c, .45)); rg.addColorStop(1, road ? '#b9b2a3' : d.c);
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(JR.TRAIL, cy, 47, 0, Math.PI * 2); ctx.fill();
       ctx.font = '52px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.sec.p.e, JR.TRAIL, cy + 4); ctx.textBaseline = 'alphabetic';
-      ctx.textAlign = 'left'; ctx.fillStyle = road ? '#6f6a5e' : '#2b2340'; ctx.font = `700 ${road ? 40 : side ? 44 : 50}px ${FONT_D}`;
       const name = b.sec.p.n + (b.cont ? ' (more)' : ''); let yy = b.y + 52;
-      if (side) { const words = name.split(' '); let line = ''; for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > JR.SIDE - 30 && line) { ctx.fillText(line, JR.X0, yy); line = w; yy += 50; } else line = t; } ctx.fillText(line, JR.X0, yy, JR.SIDE - 30); }
-      else ctx.fillText(name, JR.X0, yy, JR.W);
-      ctx.fillStyle = '#8a7f6a'; ctx.font = `400 30px ${FONT_B}`; ctx.fillText(Place.clock(b.sec.t), JR.X0, yy + 42);
+      if (side) {
+        ctx.textAlign = 'left'; ctx.fillStyle = road ? '#6f6a5e' : '#2b2340'; ctx.font = `700 ${road ? 40 : 44}px ${FONT_D}`;
+        const words = name.split(' '); let line = ''; for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > JR.SIDE - 30 && line) { ctx.fillText(line, JR.X0, yy); line = w; yy += 50; } else line = t; } ctx.fillText(line, JR.X0, yy, JR.SIDE - 30);
+        ctx.strokeStyle = road ? '#cfc8b8' : mix(d.c, .35); ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(JR.X0, yy + 14); ctx.lineTo(JR.X0 + Math.min(JR.SIDE - 40, ctx.measureText(line).width), yy + 14); ctx.stroke();
+      } else {   // the place's name on a label tag, like the section tags in a school reader
+        const w = pill(ctx, name, JR.X0 - 6, cy - 4, road ? 34 : 40, road ? '#cfc8b8' : d.c, { left:true, fill:road ? '#f6f3ec' : mix(d.c, .86), ink:road ? '#6f6a5e' : '#2b2340', w:700, maxW:JR.W - 300 });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#8a7f6a'; ctx.font = `500 30px ${FONT_B}`; ctx.fillText('🕒 ' + Place.clock(b.sec.t), JR.X0 + w + 14, cy + 8); return;
+      }
+      ctx.fillStyle = '#8a7f6a'; ctx.font = `400 30px ${FONT_B}`; ctx.fillText(Place.clock(b.sec.t), JR.X0, yy + 48);
     };
     if (b.kind === 'head') sign(false);
     else if (b.kind === 'row') {
@@ -1272,18 +1349,23 @@ async function drawJourney(ctx, p) {
         x += c.w + JR.GAP;
       }
     } else {
-      const img = await blobToImage(b.it.blob), bx = JR.X0 + b.pw + 60, bw = JR.W - b.pw - 60, bh = b.lines.length * 54 + 70, by = b.y + Math.max(0, (b.ph - bh) / 2);
+      const img = await blobToImage(b.it.blob), bx = JR.X0 + b.pw + 60, bw = JR.W - b.pw - 60, bh = b.lines.length * 54 + 110, by = b.y + Math.max(0, (b.ph - bh) / 2);
       p.hits.push({ id:b.it.id, x:JR.X0, y:b.y, w:b.pw, h:b.ph });
       ctx.save(); ctx.translate(JR.X0 + b.pw / 2, b.y + b.ph / 2); ctx.rotate(-.014);
       ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6; ctx.fillStyle = '#fff'; ctx.fillRect(-b.pw / 2, -b.ph / 2, b.pw, b.ph);
       ctx.shadowColor = 'transparent'; drawCover(ctx, img, -b.pw / 2 + 12, -b.ph / 2 + 12, b.pw - 24, b.ph - 24); ctx.restore();
-      // a page from her notebook: ruled lines, her words in pencil-blue, a strip of tape on top
+      // her words in a speech bubble pointing at the photo: a coloured rim, faint writing lines, and Bao writing along
       ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(.008); ctx.translate(-bw / 2, -bh / 2);
-      ctx.shadowColor = 'rgba(0,0,0,.14)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5; ctx.fillStyle = '#fffdf3'; roundRect(ctx, 0, 0, bw, bh, 14); ctx.fill(); ctx.shadowColor = 'transparent';
-      ctx.strokeStyle = 'rgba(90,150,210,.32)'; ctx.lineWidth = 2; b.lines.forEach((l, i) => { ctx.beginPath(); ctx.moveTo(22, 76 + i * 54); ctx.lineTo(bw - 22, 76 + i * 54); ctx.stroke(); });
-      ctx.textAlign = 'left'; ctx.fillStyle = '#27407a'; ctx.font = `500 38px ${FONT_B}`; b.lines.forEach((l, i) => ctx.fillText(l, 34, 64 + i * 54));
-      ctx.font = '40px serif'; ctx.textAlign = 'right'; ctx.fillText('✏️', bw - 14, bh - 12);
-      ctx.restore(); tape(ctx, bx + bw / 2 - 60, by - 16, 120, 32, -.05, d.c);
+      const bub = () => { roundRect(ctx, 0, 0, bw, bh, 34); ctx.moveTo(2, bh / 2 - 26); ctx.lineTo(-40, bh / 2 + 4); ctx.lineTo(2, bh / 2 + 24); };
+      ctx.shadowColor = 'rgba(40,20,70,.16)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 6; ctx.fillStyle = '#fffdf6'; bub(); ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = d.c; ctx.lineWidth = 6; ctx.lineJoin = 'round'; roundRect(ctx, 0, 0, bw, bh, 34); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(2, bh / 2 - 26); ctx.lineTo(-40, bh / 2 + 4); ctx.lineTo(2, bh / 2 + 24); ctx.fillStyle = '#fffdf6'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fffdf6'; ctx.fillRect(-1, bh / 2 - 22, 8, 42);
+      ctx.strokeStyle = mix(d.c, .7); ctx.lineWidth = 2; ctx.setLineDash([6, 8]); b.lines.forEach((l, i) => { ctx.beginPath(); ctx.moveTo(30, 76 + i * 54); ctx.lineTo(bw - 30, 76 + i * 54); ctx.stroke(); }); ctx.setLineDash([]);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#2b2a52'; ctx.font = `500 38px ${FONT_B}`; b.lines.forEach((l, i) => ctx.fillText(l, 36, 64 + i * 54));
+      if (ART.bao.write) ctx.drawImage(ART.bao.write, bw - 96, bh - 94, 84 * ART.bao.write.width / ART.bao.write.height, 84);
+      else { ctx.font = '40px serif'; ctx.textAlign = 'right'; ctx.fillText('✏️', bw - 14, bh - 12); }
+      ctx.restore();
     }
   }
 }
@@ -1292,48 +1374,94 @@ async function renderPage(p) {
   const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
   const ctx = c.getContext('2d');
   const name = (await DB.kget('name')) || KID;
+  await bookArt();
   if (p.kind === 'cover') {
-    ctx.fillStyle = '#1d4f6e'; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-    ctx.strokeStyle = 'rgba(251,233,183,.6)'; ctx.setLineDash([18, 14]); ctx.lineWidth = 5; roundRect(ctx, 50, 50, PAGE_W - 100, PAGE_H - 100, 50); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#fbe9b7'; ctx.textAlign = 'center';
-    ctx.font = `600 40px ${FONT_D}`; ctx.fillText('PASSPORT · 護照 · 2026', PAGE_W / 2, 220);
-    ctx.font = `700 118px ${FONT_D}`; ctx.fillText(`${name}'s`, PAGE_W / 2, 400); ctx.fillText('Taiwan', PAGE_W / 2, 530); ctx.fillText('Adventure', PAGE_W / 2, 660);
-    ctx.font = `500 46px ${FONT_D}`; ctx.fillText('7 – 13 December 2026', PAGE_W / 2, 760);
-    try { const b = await loadImg(BAO('wave')); ctx.save(); ctx.translate(PAGE_W - 250, 1640); ctx.rotate(.06); ctx.drawImage(b, -150, -300, 300, 300); ctx.restore(); } catch (_) {}
-    // photo collage from stamps
-    const stamps = (await DB.all()).filter(i => i.type === 'stamp').slice(-4);
-    const pos = [[300, 1080, -.12], [940, 1060, .1], [420, 1420, .08], [830, 1430, -.09]];
-    for (let i = 0; i < stamps.length; i++) {
-      const img = await blobToImage(stamps[i].blob), w = 360, h = w * img.height / img.width;
-      ctx.save(); ctx.translate(pos[i][0], pos[i][1]); ctx.rotate(pos[i][2]); ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
-    }
-    if (!stamps.length) { ctx.font = '200px serif'; ctx.fillText('🇹🇼', PAGE_W / 2, 1250); ctx.font = '110px serif'; ctx.fillText('✈️ 🍓 🐑 🐥 🐐 🎡', PAGE_W / 2, 1480); }
+    // a sunny painted meadow, a bouncy candy-coloured title, and the family jumping for joy with Bao
+    if (ART.cover) drawCover(ctx, ART.cover, 0, 0, PAGE_W, PAGE_H);
+    else { const g = ctx.createLinearGradient(0, 0, 0, PAGE_H); g.addColorStop(0, '#5cc8ff'); g.addColorStop(.6, '#dff5ff'); g.addColorStop(.62, '#8fd86b'); g.addColorStop(1, '#4fae45'); ctx.fillStyle = g; ctx.fillRect(0, 0, PAGE_W, PAGE_H); }
+    pill(ctx, 'TAIWAN PASSPORT · 台灣護照', PAGE_W / 2, 104, 34, '#e5533d', { ink:'#e5533d', w:700 });
+    const T = (t, y, sz) => bubbleText(ctx, t, PAGE_W / 2, y, sz, { maxW:PAGE_W - 140 });
+    T(`${name}'s`, 290, 130); T('Taiwan', 470, 196); T('Adventure!', 640, 150);
+    // the Chinese title on a red ribbon, and the dates on a little tag
+    ctx.save(); ctx.translate(PAGE_W / 2, 742); ctx.rotate(-.025);
+    ctx.fillStyle = '#b8322a'; [[-1, 1], [1, -1]].forEach(([s]) => { ctx.beginPath(); ctx.moveTo(s * 250, -34); ctx.lineTo(s * 330, -34); ctx.lineTo(s * 300, 0); ctx.lineTo(s * 330, 34); ctx.lineTo(s * 250, 34); ctx.fill(); });
+    ctx.shadowColor = 'rgba(40,20,70,.25)'; ctx.shadowOffsetY = 6; ctx.shadowBlur = 10; ctx.fillStyle = '#e5533d'; roundRect(ctx, -270, -46, 540, 92, 20); ctx.fill(); ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#ffd36e'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]); roundRect(ctx, -256, -34, 512, 68, 14); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#fff'; ctx.font = `700 52px ${FONT_B}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('台灣歡樂之旅', 0, 4); ctx.restore();
+    pill(ctx, '7 – 13 December 2026', PAGE_W / 2, 850, 34, '#22a9f0', { ink:'#1b5f8f' });
+    // the family (their own cartoon pictures, kept on this device) jumping across the meadow, Bao in front
+    const fam = await Family.list(), imgs = [];
+    for (const m of fam) { try { imgs.push(await loadImg(m.url)); } catch (_) {} }
+    const shadow = (x, y, w) => { ctx.fillStyle = 'rgba(30,70,20,.22)'; ctx.beginPath(); ctx.ellipse(x, y, w, w * .22, 0, 0, Math.PI * 2); ctx.fill(); };
+    const n = imgs.length, gap = (PAGE_W - 60 - 300) / Math.max(1, n);   // Bao gets the front corner on the right
+    imgs.forEach((im, i) => {
+      let h = n > 4 ? 330 : 380, w = h * im.width / im.height; if (w > gap * 1.15) { h *= gap * 1.15 / w; w = gap * 1.15; }
+      const x = 60 + gap * (i + .5), up = i % 2 ? 70 : 10, base = 1440 + (i % 2 ? -20 : 30);
+      shadow(x, base + 18, w * .38);
+      ctx.save(); ctx.translate(x, base - up); ctx.rotate((i % 2 ? 1 : -1) * .09); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+    });
+    const bao = ART.bao.cheer;
+    if (bao) { const h = n ? 360 : 520, w = h * bao.width / bao.height, x = n ? PAGE_W - 170 : PAGE_W / 2, y = n ? 1700 : 1560; shadow(x, y + 10, w * .4); ctx.drawImage(bao, x - w / 2, y - h - 40, w, h); }
+    if (!n && ART.bao.wave) { const im = ART.bao.wave, h = 300, w = h * im.width / im.height; shadow(250, 1600, w * .4); ctx.drawImage(im, 250 - w / 2, 1590 - h, w, h); }
     return c;
   }
   if (p.kind === 'end') {
-    paperBG(ctx, '#fffaf0'); ctx.textAlign = 'center'; ctx.fillStyle = '#2b2340';
-    try { const b = await loadImg(BAO('sleepy')); ctx.drawImage(b, PAGE_W / 2 - 210, 180, 420, 420); } catch (_) { ctx.font = '220px serif'; ctx.fillText('🏠', PAGE_W / 2, 600); }
-    ctx.font = `700 96px ${FONT_D}`; ctx.fillText('The End!', PAGE_W / 2, 800);
-    ctx.font = `500 48px ${FONT_D}`; ctx.fillText('Thank you, Taiwan! 謝謝台灣！', PAGE_W / 2, 900);
-    ctx.font = `400 40px ${FONT_B}`; ctx.fillStyle = '#5a5070'; ctx.fillText(`Made by ${name}, age 6, on the road in December 2026`, PAGE_W / 2, 1000);
-    ctx.font = '90px serif'; ctx.fillText('✈️ 🍓 🐑 🐥 🐐 🎡 🏠', PAGE_W / 2, 1200);
+    paperBG(ctx, '#fff7e8'); ctx.textAlign = 'center'; ctx.fillStyle = '#2b2340';
+    if (ART.end) {
+      const w = PAGE_W - 160, h = w * .75;
+      ctx.save(); ctx.translate(PAGE_W / 2, 120 + h / 2); ctx.rotate(-.012); ctx.shadowColor = 'rgba(40,20,70,.25)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#fff'; roundRect(ctx, -w / 2 - 18, -h / 2 - 18, w + 36, h + 36, 44); ctx.fill(); ctx.shadowColor = 'transparent';
+      roundRect(ctx, -w / 2, -h / 2, w, h, 32); ctx.clip(); ctx.drawImage(ART.end, -w / 2, -h / 2, w, h); ctx.restore();
+    } else { try { const b = await loadImg(BAO('sleepy')); ctx.drawImage(b, PAGE_W / 2 - 210, 180, 420, 420); } catch (_) {} }
+    bubbleText(ctx, 'The End!', PAGE_W / 2, 1060, 150);
+    pill(ctx, 'Thank you, Taiwan!  謝謝台灣！', PAGE_W / 2, 1170, 44, '#e5533d', { w:700 });
+    ctx.font = `500 40px ${FONT_B}`; ctx.fillStyle = '#5a5070'; ctx.textAlign = 'center'; ctx.fillText(`Made by ${name}, age 6, on the road in December 2026`, PAGE_W / 2, 1280);
+    const fam = await Family.list(); let x = PAGE_W / 2 - (fam.length * 150) / 2 + 75;
+    for (const m of fam) { try { const im = await loadImg(m.url), h = 210, w = h * im.width / im.height; ctx.drawImage(im, x - w / 2, 1540 - h, w, h); } catch (_) {} x += 150; }
+    if (!fam.length) { ctx.font = '90px serif'; ctx.fillText('✈️ 🍓 🐑 🐥 🐐 🎡 🏠', PAGE_W / 2, 1480); }
+    grass(ctx, { c:'#4f9a4f' });
     return c;
   }
   const d = p.d;
   if (p.kind === 'divider') {
-    ctx.fillStyle = d.c; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-    ctx.fillStyle = 'rgba(255,255,255,.12)'; for (let y = 0; y < PAGE_H; y += 60) ctx.fillRect(0, y, PAGE_W, 24);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-    ctx.font = `600 60px ${FONT_D}`; ctx.fillText(`DAY ${d.n}`, PAGE_W / 2, 420);
-    ctx.font = '300px serif'; ctx.fillText(d.emoji, PAGE_W / 2, 790);
-    ctx.font = `700 92px ${FONT_D}`; wrapText(ctx, d.title, PAGE_W / 2, 980, PAGE_W - 200, 104);
-    ctx.font = `500 52px ${FONT_B}`; ctx.fillText(d.zh, PAGE_W / 2, 1180);
-    ctx.font = `500 40px ${FONT_D}`; ctx.fillText(`${d.wd} · ${prettyDate(d.date)}`, PAGE_W / 2, 1270);
-    ctx.font = `400 34px ${FONT_B}`; wrapText(ctx, (p.route && p.route.length ? p.route : d.places).join('  →  '), PAGE_W / 2, 1400, PAGE_W - 220, 50);
+    // like the first page of a chapter in a school reader: the day's painted scene, a DAY badge, a bouncy title and the route as tags
+    const g = ctx.createLinearGradient(0, 0, 0, PAGE_H); g.addColorStop(0, mix(d.c, .55)); g.addColorStop(1, mix(d.c, .88));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; for (let y = 30; y < PAGE_H; y += 70) for (let x = (y / 70 % 2) * 35 + 30; x < PAGE_W; x += 70) { ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill(); }
+    const w = PAGE_W - 140, h = w * .75, top = 150;
+    ctx.save(); ctx.translate(PAGE_W / 2, top + h / 2); ctx.rotate(-.015);
+    ctx.shadowColor = 'rgba(40,20,70,.28)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 12; ctx.fillStyle = '#fff'; roundRect(ctx, -w / 2 - 20, -h / 2 - 20, w + 40, h + 40, 56); ctx.fill(); ctx.shadowColor = 'transparent';
+    ctx.save(); roundRect(ctx, -w / 2, -h / 2, w, h, 40); ctx.clip();
+    if (ART.day[d.n]) ctx.drawImage(ART.day[d.n], -w / 2, -h / 2, w, h); else { ctx.fillStyle = mix(d.c, .3); ctx.fillRect(-w / 2, -h / 2, w, h); ctx.font = '300px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.emoji, 0, 0); }
+    ctx.restore(); ctx.strokeStyle = d.c; ctx.lineWidth = 8; roundRect(ctx, -w / 2 - 20, -h / 2 - 20, w + 40, h + 40, 56); ctx.stroke(); ctx.restore();
+    // the DAY badge: a round sticker over the corner of the picture
+    ctx.save(); ctx.translate(150, top + 10); ctx.rotate(-.12); ctx.shadowColor = 'rgba(40,20,70,.3)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = '#fff'; ctx.beginPath(); for (let a = 0; a < 24; a++) { const r = a % 2 ? 112 : 126, t = a * Math.PI / 12; ctx.lineTo(Math.cos(t) * r, Math.sin(t) * r); } ctx.closePath(); ctx.fill(); ctx.shadowColor = 'transparent';
+    ctx.fillStyle = d.c; ctx.beginPath(); ctx.arc(0, 0, 100, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = `700 40px ${FONT_D}`; ctx.fillText('DAY', 0, -30); ctx.font = `700 110px ${FONT_D}`; ctx.fillText(d.n, 0, 70); ctx.restore();
+    const ty = top + h + 190;
+    bubbleText(ctx, d.title, PAGE_W / 2, ty, 104, { maxW:PAGE_W - 120 });
+    pill(ctx, d.zh, PAGE_W / 2, ty + 100, 46, d.c, { font:FONT_B, w:700, fill:'#fff' });
+    ctx.fillStyle = mix(d.c, .55, 0); ctx.font = `600 40px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText(`${d.wd} · ${prettyDate(d.date)}`, PAGE_W / 2, ty + 200);
+    // where she went, as little tags joined by a dotted path
+    const stops = (p.route && p.route.length ? p.route : d.places).slice(0, 8), rows = [[]];
+    ctx.font = `600 32px ${FONT_D}`;
+    for (const s2 of stops) { const r = rows[rows.length - 1], wNow = r.reduce((t, x) => t + ctx.measureText(x).width + 42 + 56, 0); if (r.length && wNow + ctx.measureText(s2).width + 42 > PAGE_W - 500) rows.push([s2]); else r.push(s2); }
+    rows.slice(0, 3).forEach((r, ri) => {
+      const ws = r.map(x => ctx.measureText(x).width + 42), tot = ws.reduce((a, b) => a + b, 0) + 56 * (r.length - 1), y = ty + 290 + ri * 84;
+      let x = (PAGE_W - tot) / 2;
+      r.forEach((s2, k) => {
+        if (k) { ctx.strokeStyle = mix(d.c, .2); ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.setLineDash([2, 14]); ctx.beginPath(); ctx.moveTo(x - 48, y); ctx.lineTo(x - 8, y); ctx.stroke(); ctx.setLineDash([]); }
+        pill(ctx, s2, x, y, 32, d.c, { left:true }); x += ws[k] + 56;
+      });
+    });
+    grass(ctx, d);
+    const bw = d.n % 2 ? ART.bao.wave : ART.bao.cheer;   // Bao waves (or cheers) from the grass
+    if (bw) { const h = 250, w = h * bw.width / bw.height, x = d.n % 2 ? PAGE_W - 130 - w / 2 : 130 - w / 2 + 20; ctx.drawImage(bw, x, PAGE_H - h - 20, w, h); }
     return c;
   }
   if (p.kind === 'full') { const img = await blobToImage(p.item.blob); ctx.drawImage(img, 0, 0, PAGE_W, PAGE_H); return c; }
-  paperBG(ctx, '#fffaf0');
+  paperBG(ctx, '#fffaf0'); footer(ctx, d);   // the grass first, so photos and her stickers sit on top
   if (p.kind === 'drawing') {
     dayHeader(ctx, d, 'My drawing');
     ctx.fillStyle = '#2b2340'; ctx.font = `600 44px ${FONT_D}`; ctx.textAlign = 'center';
@@ -1345,6 +1473,7 @@ async function renderPage(p) {
     ctx.fillStyle = '#5a5070'; ctx.font = `400 34px ${FONT_B}`; ctx.fillText(new Date(p.item.created).toLocaleString('en-SG', { timeZone:'Asia/Taipei', weekday:'long', hour:'numeric', minute:'2-digit' }), PAGE_W / 2, y + h + 110);
   } else if (p.kind === 'journey') {
     await drawJourney(ctx, p);
+    if (ART.bao.peek) { const im = ART.bao.peek, w = 170, h = w * im.height / im.width; ctx.drawImage(im, 14, PAGE_H - h - 4, w, h); }   // Bao peeking up at the bottom of the trail
     if (p.stk && p.stk.length && typeof Diary !== 'undefined') await Diary.bake(ctx, p.stk);
   } else if (p.kind === 'drawings') {
     dayHeader(ctx, d, 'My drawings');
@@ -1401,7 +1530,6 @@ async function renderPage(p) {
     const img = await blobToImage(p.item.blob), w = PAGE_W - 200, h = w * img.height / img.width;
     ctx.drawImage(img, 100, 340, w, h);
   }
-  footer(ctx, d);
   return c;
 }
 function wrapText(ctx, t, x, y, maxW, lh) {
