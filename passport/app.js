@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v58';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v59';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1233,7 +1233,10 @@ async function journeyOf(d, its, cu) {
   let ents = cand.filter(i => !out.has(i.id) && !(C.manual && plain(i))).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:placeOf[it.id] || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
   // No look-alikes: when two of the day's photos look almost the same, only one goes in (the one with her words first), and a
   // different photo from that place takes the empty spot. A photo she put in herself always stays.
-  const seen = [], alike = async it => { const g = await Diary.sig(it); return !!g && seen.some(o => Photos.same(g, o)); }, note = async it => { const g = await Diary.sig(it); if (g) seen.push(g); };
+  // The same goes for two photos of the same kind of thing (three photos of her socks): the first one stays.
+  const seen = [], things = new Set(), tk = it => Diary.thingKey(it);
+  const alike = async it => { if (tk(it) && things.has(tk(it))) return true; const g = await Diary.sig(it); return !!g && seen.some(o => Photos.same(g, o)); };
+  const note = async it => { const g = await Diary.sig(it); if (g) seen.push(g); if (tk(it)) things.add(tk(it)); };
   const drop = new Set();
   if (!C.manual) {
     for (const e of ents.filter(e => !e.plain).sort((a, b) => wordy(b.it) - wordy(a.it) || a.t - b.t)) { if (!inn.has(e.it.id) && await alike(e.it)) drop.add(e.it.id); else await note(e.it); }
@@ -1242,7 +1245,13 @@ async function journeyOf(d, its, cu) {
   const secs = [];
   for (const e of ents) { const s = secs[secs.length - 1]; if (s && s.p.n === e.p.n) s.all.push(e); else secs.push({ p:e.p, t:e.t, all:[e] }); }
   for (const s of secs) {
-    const keep = s.all.filter(e => !e.plain), extra = s.all.filter(e => e.plain), want = Math.min(extra.length, Math.max(0, 3 - keep.length));
+    let keep = s.all.filter(e => !e.plain);
+    if (s.p.e === '🚗' && !C.manual && keep.length > 4) {   // on the road: four photos at most, spread over the drive (the rest wait on her shelf)
+      const mine = keep.filter(e => inn.has(e.it.id)), rest = keep.filter(e => !inn.has(e.it.id)), n = Math.max(0, 4 - mine.length);
+      const pick = new Set(Array.from({ length:Math.min(n, rest.length) }, (_, k) => rest[Math.floor((k + .5) * rest.length / n)]));
+      rest.forEach(e => { if (!pick.has(e)) drop.add(e.it.id); }); keep = keep.filter(e => !drop.has(e.it.id));
+    }
+    const extra = s.all.filter(e => e.plain), want = Math.min(extra.length, Math.max(0, 3 - keep.length));
     for (let k = 0; k < want; k++) {   // spread over her time there; a look-alike gives its spot to the nearest photo that is different
       const at = Math.floor((k + .5) * extra.length / want), tryOrder = extra.map((e, i) => i).sort((a, b) => Math.abs(a - at) - Math.abs(b - at)).slice(0, 8);
       for (const i of tryOrder) { const e = extra[i]; if (keep.includes(e) || await alike(e.it)) continue; keep.push(e); await note(e.it); break; }

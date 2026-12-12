@@ -1,7 +1,7 @@
 // node --test tests/bao-backend.mjs — Bao's edge function with mocked Supabase and relay responses (no network).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBaoHandler, cleanTalk, cleanContext, cleanAnswer, parseAnswer, cleanDiary } from '../supabase/functions/_shared/bao.mjs';
+import { createBaoHandler, cleanTalk, cleanContext, cleanAnswer, parseAnswer, cleanDiary, splitDiary } from '../supabase/functions/_shared/bao.mjs';
 
 const ROOM = '13c244bf-c3b2-4819-9369-7ae3bdd9817a', KEY = 'a'.repeat(64), ORIGIN = 'https://ragonic1-eng.github.io';
 let ENV;
@@ -178,4 +178,10 @@ test('diary: needs a photo or Bao\'s words, and the trip link', async () => {
   assert.equal((await handler(post({ roomId: ROOM, roomKey: KEY, diary: { place: 'Farm' } }))).status, 400);
   assert.equal((await handler(post({ roomId: ROOM, roomKey: 'no', diary: { bao: 'a sheep' } }))).status, 401); assert.equal(calls.length, 0);
   assert.equal(cleanDiary('  “I saw a sheep !”  '), 'I saw a sheep!');
+});
+test('diary: also names the main thing, so the book can skip repeats', async () => {
+  const { handler } = setup({ gpt: [200, { choices: [{ finish_reason: 'stop', message: { content: 'THING: White Sock!\nI saw my fluffy white sock in the car. It felt so soft!' } }] }] });
+  const data = await (await handler(post({ roomId: ROOM, roomKey: KEY, diary: { place: 'On the road', bao: 'A sock!' }, image: 'data:image/jpeg;base64,AAAA' }))).json();
+  assert.equal(data.thing, 'white sock'); assert.equal(data.diary, 'I saw my fluffy white sock in the car. It felt so soft!');
+  assert.deepEqual(splitDiary('I saw a sheep.'), { thing: '', line: 'I saw a sheep.' });
 });
