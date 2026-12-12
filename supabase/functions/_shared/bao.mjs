@@ -187,8 +187,10 @@ export function cleanDiaryAsk(d) {
 }
 // The model's answer: 'THING: …' (so the Memory Book can leave out repeats of the same thing), then her diary line.
 export function splitDiary(s) {
-  const m = String(s || '').match(/^\s*THING\s*:\s*([^\n]*)\n([\s\S]*)$/i);
-  if (!m) return { thing: '', line: cleanDiary(s) };
+  // the thing on its own line (or before a '|'); if the model ran them together, the lowercase thing ends where the capital starts
+  const t = String(s || '').replace(/[\u200b-\u200f\ufeff]/g, '');
+  const m = t.match(/^\s*THING\s*:\s*([^\n|]{0,40})(?:\n|\|)([\s\S]*)$/i) || t.match(/^\s*(?:THING|Thing|thing)\s*:\s*([a-z0-9 '-]{0,40}?)\s*(?=[A-Z"“])([\s\S]*)$/);
+  if (!m) return { thing: '', line: cleanDiary(t.replace(/^\s*THING\s*:\s*/i, '')) };
   return { thing: m[1].toLowerCase().replace(/[^a-z0-9 '-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40), line: cleanDiary(m[2]) };
 }
 export function cleanDiary(s) {

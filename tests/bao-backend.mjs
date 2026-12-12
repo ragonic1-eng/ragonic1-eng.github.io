@@ -184,4 +184,5 @@ test('diary: also names the main thing, so the book can skip repeats', async () 
   const data = await (await handler(post({ roomId: ROOM, roomKey: KEY, diary: { place: 'On the road', bao: 'A sock!' }, image: 'data:image/jpeg;base64,AAAA' }))).json();
   assert.equal(data.thing, 'white sock'); assert.equal(data.diary, 'I saw my fluffy white sock in the car. It felt so soft!');
   assert.deepEqual(splitDiary('I saw a sheep.'), { thing: '', line: 'I saw a sheep.' });
+  assert.deepEqual(splitDiary('\u200bTHING: brewery sign I was at Puli Brewery.'), { thing: 'brewery sign', line: 'I was at Puli Brewery.' });
 });
