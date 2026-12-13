@@ -93,7 +93,8 @@ const Sound = (() => {
     return loading[k];
   }
   function play(name, p) {
-    if (!st.sfx || !init() || ctx.state !== 'running') return;
+    if (!st.sfx || !init()) return;
+    if (ctx.state !== 'running') { if (!play.wait) { play.wait = 1; ctx.resume().then(() => { play.wait = 0; if (ctx.state === 'running') play(name, p); }).catch(() => { play.wait = 0; }); } return; }
     try {
       const k = typeof SAMPLE[name] === 'function' ? SAMPLE[name]() : SAMPLE[name];
       if (k && buf[k]) {
@@ -196,6 +197,7 @@ const Sound = (() => {
   // iPads only allow sound after a tap: the first tap starts the music.
   function unlock() {
     if (!init()) return;
+    if (!unlock.kick) { unlock.kick = 1; try { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0); } catch (e) {} }   // a silent blip wakes the speaker
     if (!unlock.done) { unlock.done = true; Object.keys(SAMPLE).forEach(k => typeof SAMPLE[k] === 'string' && load(SAMPLE[k])); load('drop'); load('drop2'); }
     if (ctx.state !== 'running') ctx.resume().then(startMusic).catch(() => {}); else startMusic();
   }
@@ -209,7 +211,10 @@ const Sound = (() => {
     if (el.matches('.bao-cover, .bao-fig, .bao-says')) return play('squeak');
     play('drop');
   }, true);
+  const wake = () => { if (!ctx || ctx.state !== 'running') { unlock.kick = 0; unlock(); } };
+  document.addEventListener('touchend', wake, true); document.addEventListener('pointerup', wake, true);
   document.addEventListener('click', e => {
+    wake();
     const b = e.target.closest('[data-snd]'); if (!b) return;
     const k = b.dataset.snd; set(k, !st[k]);
     if (k === 'sfx' && st.sfx) play('drop');

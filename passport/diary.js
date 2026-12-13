@@ -64,8 +64,13 @@ const Diary = {
   },
   // A tiny colour picture of a photo, for telling look-alikes apart (worked out once per photo, only when it is needed).
   sigs: new Map(),
-  async sig(it) {
-    const k = it.id; if (!this.sigs.has(k)) { let g = null; try { g = await Photos.sig(it); } catch (_) {} this.sigs.set(k, g); }
+  async sig(it) {   // each photo's little fingerprint, kept on the device so the book doesn't re-check every photo on each visit
+    if (!this.kept) this.kept = DB.kget('photo-sigs').then(o => { for (const [k, v] of Object.entries(o || {})) if (!this.sigs.has(k)) this.sigs.set(k, v); }).catch(() => {});
+    await this.kept;
+    const k = it.id; if (!this.sigs.has(k)) {
+      let g = null; try { g = await Photos.sig(it); } catch (_) {} this.sigs.set(k, g);
+      clearTimeout(this.st); this.st = setTimeout(() => DB.kset('photo-sigs', Object.fromEntries([...this.sigs].filter(([, v]) => v))), 1500);
+    }
     return this.sigs.get(k);
   },
   async src(s) {

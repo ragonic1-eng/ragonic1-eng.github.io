@@ -1341,6 +1341,7 @@ body[data-screen=play] #buddy{display:none}
 .pb-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .pb-fx [data-tap]{pointer-events:auto;cursor:pointer}
 .pb-x{position:absolute;z-index:3;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;border:0;background:rgba(255,255,255,.82);color:#4a4290;font-size:20px;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.pb-share{position:absolute;z-index:3;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:0;background:rgba(255,255,255,.85);font-size:24px;box-shadow:0 3px 10px rgba(0,0,0,.2)}
 .pb-snd{position:absolute;z-index:3;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top))}
 .pb-snd .snd{display:flex;gap:8px}.pb-snd .snd button{opacity:.85}
 .pb-n{position:absolute;z-index:3;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px 14px;border-radius:99px;background:rgba(43,35,64,.6);color:#fff;font:700 16px var(--display);opacity:0;pointer-events:none}
@@ -1373,9 +1374,10 @@ body[data-screen=play] #buddy{display:none}
 .mv.sway{transform-origin:50% 90%;animation:pbSway 3s ease-in-out infinite}
 .mv.jelly{animation:pbJelly 2.4s ease-in-out infinite}
 .mv.spin{animation:pbSpin 7s ease-in-out infinite}
-.pb-go{position:absolute;transform:translate(-50%,-50%);font-size:6.5cqw;line-height:1;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25));padding:1cqw}
+.pb-go{position:absolute;left:0;top:0;will-change:transform,opacity;font-size:6.5cqw;line-height:1;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25));padding:1cqw}
 .pb-go span{display:block;transition:transform .25s}
-.pb-sp{position:absolute;line-height:1}
+.pb-sp{position:absolute;line-height:1;will-change:transform,opacity}
+.mv,.pb-pic img{will-change:transform}
 .pb-sp.twk{animation:pbTwk 2.8s ease-in-out infinite both}
 .pb-sp.fall{animation:pbFall 10s linear infinite both}
 .pb-sp.rise{animation:pbRise 11s ease-in-out infinite both}
