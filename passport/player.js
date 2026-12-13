@@ -15,16 +15,22 @@ routes.play = async (start) => {
   app.innerHTML = `<div class="pb" id="pb">
     <div class="pb-stage" id="pbs"><div class="pb-book" id="pbb"></div><canvas class="pb-flip" id="pbf" hidden></canvas></div>
     <button class="pb-x" data-go="#/book" aria-label="Close the book">✖</button>
+    <button class="pb-share" id="pbshare" aria-label="Share this page">📤</button>
     <div class="pb-snd">${Sound.buttons()}</div><div class="pb-n" id="pbn"></div>
   </div>`;
   Sound.paintAll(app); Sound.unlock();
   const stage = $('#pbs'), book = $('#pbb'), fc = $('#pbf'), g = fc.getContext('2d'), cache = new Map(), done = new Map();
-  let box = { x:0, y:0, w:1, h:1 }, dpr = 1;
+  $('#pbshare').onclick = async () => sharePic(await renderPage(pages[i]), `my-taiwan-book-page${i + 1}.jpg`, 'A page from my Taiwan memory book! 📖');
+  let box = { x:0, y:0, w:1, h:1 }, dpr = 1; const small = new Map();
+  const shrink = c => {   // the page picture at screen size, made once, so each frame of a turn draws quickly
+    if (!small.has(c)) { const s = document.createElement('canvas'); s.width = Math.round(box.w * dpr); s.height = Math.round(box.h * dpr); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); small.set(c, s); if (small.size > 6) small.delete(small.keys().next().value); }
+    return small.get(c);
+  };
   function fit() {
     const W = stage.clientWidth, H = stage.clientHeight, k = Math.min(W / PAGE_W, H / PAGE_H);
     box = { w:PAGE_W * k, h:PAGE_H * k }; box.x = (W - box.w) / 2; box.y = (H - box.h) / 2;
     Object.assign(book.style, { width:box.w + 'px', height:box.h + 'px', left:box.x + 'px', top:box.y + 'px' });
-    dpr = Math.min(2, devicePixelRatio || 1); fc.width = W * dpr; fc.height = H * dpr; fc.style.width = W + 'px'; fc.style.height = H + 'px';
+    dpr = Math.min(1.5, devicePixelRatio || 1); fc.width = W * dpr; small.clear(); fc.height = H * dpr; fc.style.width = W + 'px'; fc.style.height = H + 'px';
   }
   const key = e => { if (e.key === 'ArrowRight') go1(1); if (e.key === 'ArrowLeft') go1(-1); };
   fit(); addEventListener('resize', fit); addEventListener('keydown', key);
@@ -48,10 +54,25 @@ routes.play = async (start) => {
     return { t:avg(0, 2, PAGE_W, 2), b:avg(0, PAGE_H - 4, PAGE_W, 2), l:avg(2, 0, 2, PAGE_H), r:avg(PAGE_W - 4, 0, 2, PAGE_H) };
   };
 
+  // The still picture of a page, for turning it: the page as drawn, with Bao, the family, the DAY badge and her stickers
+  // painted where they stand (much quicker than drawing the whole page a second time).
+  async function stillOf(c, p) {
+    const s = document.createElement('canvas'); s.width = PAGE_W; s.height = PAGE_H; const x = s.getContext('2d'); x.drawImage(c, 0, 0);
+    for (const f of p.fx) {
+      if (!f.src || f.a === 'scene') continue;
+      try {
+        const im = await loadImg(f.src), [ox, oy] = f.o.split(' ').map(v => parseFloat(v) / 100), cx = f.x + f.w * ox, cy = f.y + f.h * oy;
+        const k = Math.min(f.w / im.width, f.h / im.height), w = im.width * k, h = im.height * k;   // like object-fit: contain
+        x.save(); x.translate(cx, cy); x.rotate(f.r || 0); x.drawImage(im, f.x + (f.w - w) / 2 - cx, f.y + (f.h - h) / 2 - cy, w, h); x.restore();
+      } catch (_) {}
+    }
+    if (p.kind === 'journey' && p.stk && p.stk.length) await Diary.bake(x, p.stk);
+    return s;
+  }
   /* ------------------------------------------------ one page: a still picture (for turning) and a living one (for reading) */
   function build(n) {
     if (!cache.has(n)) cache.set(n, (async () => {
-      const p = { ...pages[n], fx:[] }, c = await renderPage(p), still = await renderPage(pages[n]);
+      const p = { ...pages[n], fx:[] }, c = await renderPage(p), still = await stillOf(c, p);
       const el = document.createElement('div'), L = document.createElement('div');
       el.className = 'pb-page'; c.className = 'pb-canvas'; L.className = 'pb-fx'; el.append(c, L);
       for (const f of p.fx.filter(f => f.src)) {   // Bao, the family, the day's picture and the DAY badge, moving
@@ -107,7 +128,7 @@ routes.play = async (start) => {
       else { const e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; x = a.x + (b.x - a.x) * e; y = a.y + (b.y - a.y) * e - Math.sin(Math.PI * e) * 110; }
       const dx = b.x - a.x, em = ride(a, b), face = em === '🚗' ? (dx > 20 ? -1 : 1) : (dx < -20 ? -1 : 1);
       if (sp.textContent !== em) sp.textContent = em;
-      v.style.left = pc(x, PAGE_W); v.style.top = pc(y - 60, PAGE_H); v.style.opacity = t < 300 ? t / 300 : op;
+      v.style.transform = `translate(${(x / PAGE_W * 100).toFixed(2)}cqw, ${((y - 60) / PAGE_H * 100).toFixed(2)}cqh) translate(-50%,-50%)`; v.style.opacity = t < 300 ? t / 300 : op;
       sp.style.transform = `scaleX(${face})`;
       requestAnimationFrame(step);
     })(t0);
@@ -125,7 +146,7 @@ routes.play = async (start) => {
     const v = o.el.querySelector('.pb-go'); if (v) drive(v, o.el);
     setTimeout(() => { if (alive && cur === o.el) o.el.querySelectorAll('[data-tap]').forEach((t, k) => setTimeout(() => cur === o.el && poke(t, true), k * 90)); }, 1600);   // a little hop shows what she can tap
     if (pages[n].kind === 'end') setTimeout(() => { if (alive && cur === o.el) { confetti(['🎉', '⭐', '💖', '🇹🇼']); Sound.play('cheer'); } }, 700);
-    build(n + 1); if (n) build(n - 1);
+    clearTimeout(show.t); show.t = setTimeout(() => { if (alive && cur === o.el) build(n + 1).then(() => { if (alive && n && cur === o.el) setTimeout(() => build(n - 1), 300); }); }, 900);
   }
   const poke = (t, quiet) => { t.classList.remove('poke'); void t.offsetWidth; t.classList.add(quiet ? 'hint' : 'poke'); setTimeout(() => t.classList.remove('poke', 'hint'), 900); };
 
@@ -163,7 +184,7 @@ routes.play = async (start) => {
     // the flap: the back of the paper, mirrored over the fold, with the page showing faintly through
     if (flap.length > 2) {
       g.save(); g.transform(1 - 2 * nx * nx, -2 * nx * ny, -2 * nx * ny, 1 - 2 * ny * ny, 2 * k * nx, 2 * k * ny);
-      g.shadowColor = 'rgba(20,10,40,.35)'; g.shadowBlur = 18 * dpr; path(flap); g.fillStyle = '#fbf5e8'; g.fill(); g.shadowColor = 'transparent';
+      path(flap); g.fillStyle = '#fbf5e8'; g.fill(); g.strokeStyle = 'rgba(60,40,80,.18)'; g.lineWidth = 1.5; g.stroke();
       path(flap); g.clip(); g.globalAlpha = .13; g.drawImage(top, 0, 0, W, H); g.globalAlpha = 1;
       gr = g.createLinearGradient(mx, my, mx + nx * L / 2, my + ny * L / 2);
       gr.addColorStop(0, 'rgba(60,40,80,.28)'); gr.addColorStop(.18, 'rgba(255,255,255,.35)'); gr.addColorStop(.6, 'rgba(255,255,255,.05)'); gr.addColorStop(1, 'rgba(60,40,80,.14)');
@@ -178,14 +199,14 @@ routes.play = async (start) => {
     const a = done.get(i), b = done.get(n) || await build(n); if (!alive) return null;
     const C = [box.w, y != null && y < box.h * .45 ? 0 : box.h];
     flipping = true; Voice.stop(); talk = null;
-    fl = dir > 0 ? { dir, n, top:a.still, under:b.still, C, P:C.slice(), o:b } : { dir, n, top:b.still, under:a.still, C, P:[-box.w, C[1]], o:b };
+    fl = dir > 0 ? { dir, n, top:shrink(a.still), under:shrink(b.still), C, P:C.slice(), o:b } : { dir, n, top:shrink(b.still), under:shrink(a.still), C, P:[-box.w, C[1]], o:b };
+    Sound.play('flip');   // the paper sound starts as soon as the page lifts
     fc.hidden = false; book.style.visibility = 'hidden'; curl(fl.top, fl.under, fl.P, fl.C);
     return fl;
   }
   function settle(turn) {   // let go: finish the turn, or fall back
     const f = fl, A = f.P.slice(), C = f.C, goEnd = turn === (f.dir > 0), B = goEnd ? [-box.w, C[1]] : C.slice();
     const t0 = performance.now(), D = 260 + 380 * Math.hypot(B[0] - A[0], B[1] - A[1]) / (2 * box.w);
-    if (turn) Sound.play('flip');
     (function step(now) {
       if (!alive) return;
       const u = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - u, 3), lift = Math.sin(Math.PI * e) * box.h * .06 * (C[1] ? -1 : 1);
@@ -220,7 +241,8 @@ routes.play = async (start) => {
     if (down.drag !== true || !fl) return;
     // the corner follows the finger: the whole swipe across the page is the whole turn
     const W = box.w, x0 = down.dir > 0 ? W : -W, px = Math.max(-W, Math.min(W, x0 + (fx - down.px) * 2));
-    fl.P = hold([px, fl.C[1] + (fy - down.py) * .5 * (fl.C[1] ? 1 : 1)], fl.C); curl(fl.top, fl.under, fl.P, fl.C);
+    fl.P = hold([px, fl.C[1] + (fy - down.py) * .5], fl.C);
+    if (!fl.raf) fl.raf = requestAnimationFrame(() => { if (fl) { fl.raf = 0; curl(fl.top, fl.under, fl.P, fl.C); } });
     down.lastX = e.clientX; down.lastT = performance.now(); down.vx = (e.clientX - (down.prevX ?? down.x)) / Math.max(1, down.lastT - (down.prevT ?? down.t)); down.prevX = e.clientX; down.prevT = down.lastT;
   });
   const up = e => {

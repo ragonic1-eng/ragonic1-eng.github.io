@@ -83,6 +83,17 @@ function confetti(emojis = ['🎉','⭐','🍓','🎈','💖','🌈']) {
   }
 }
 const canvasToBlob = (c, type = 'image/png', q) => new Promise(r => c.toBlob(r, type, q));
+// Share a picture through the iPad's / phone's own share menu (Messages, WhatsApp, AirDrop, Save Image);
+// where that menu can't take pictures, the picture is saved to the device instead.
+async function sharePic(c, name, text) {
+  const blob = c instanceof Blob ? c : await canvasToBlob(c, 'image/jpeg', .92);
+  const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files:[file] })) { await navigator.share({ files:[file], title:text, text }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('📥 Saved the picture');
+}
 async function blobToImage(blob) {
   if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (_) {} }
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); });
@@ -218,7 +229,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v63';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v64';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -590,7 +601,7 @@ routes.draw = async (n, id) => {
       <button class="btn small gold" id="pages">🎨 Colour a picture</button></div>
     <div class="draw-main"><div class="canvas-box"><canvas id="pad"></canvas></div>
     <div class="side">${toolbarHTML({ fill:true, pens:await Rewards.pens() })}
-    <div class="tools"><button class="btn gold" id="mkstk">✂️ Make sticker</button><span class="spacer"></span><button class="btn teal" id="save">💾 Save</button></div></div></div>
+    <div class="tools"><button class="btn gold" id="mkstk">✂️ Make sticker</button><span class="spacer"></span><button class="btn" id="share">📤 Share</button><button class="btn teal" id="save">💾 Save</button></div></div></div>
   </div>`;
   const pad = new Pad($('#pad'), 1600, 1200);
   // a drawing whose app was closed before it finished saving: its lines were kept in 'draw-draft', so bring them back
@@ -632,6 +643,7 @@ routes.draw = async (n, id) => {
   const onHide = () => { if (document.hidden) autosave(); };
   document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', autosave);
   $('#pnext').onclick = () => { pi = (pi + 1) % d.prompts.length; $('#ptxt').textContent = d.prompts[pi]; };
+  $('#share').onclick = () => pad.strokes.length || pad.page ? sharePic(pad.flat(), `my-drawing-day${n}.jpg`, `My drawing from Taiwan, Day ${n}! 🎨`) : toast('Draw something first! 🖍️');
   const save = async (quiet) => {
     if (!pad.strokes.length) return;
     const v = ver, blob = await canvasToBlob(pad.flat(), 'image/png');
@@ -1689,12 +1701,18 @@ routes.book = async () => {
     return null;
   };
   $$('.page-th').forEach(t => { const p = pages[+t.dataset.i]; if (where(p, null, t)) { t.classList.add('tap'); t.onclick = e => go(where(p, e, t)); } });
-  (async () => { // thumbnails, one at a time
-    for (let i = 0; i < pages.length && alive; i++) {
-      const full = await renderPage(pages[i]); if (!alive) return;
-      const th = $(`.page-th[data-i="${i}"] canvas`); if (!th) return;
+  (async () => { // thumbnails, one at a time, those on screen first, with a breath between so taps and scrolling stay quick
+    const todo = new Set(pages.map((_, i) => i)), seen = new Set();
+    const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? seen.add(+e.target.dataset.i) : seen.delete(+e.target.dataset.i)), { rootMargin:'400px' });
+    $$('.page-th').forEach(t => io.observe(t));
+    while (todo.size && alive) {
+      await new Promise(r => setTimeout(r, 40));
+      const i = [...seen].find(k => todo.has(k)) ?? todo.values().next().value; todo.delete(i);
+      const th = $(`.page-th[data-i="${i}"] canvas`); if (!th) break;
+      const full = await renderPage(pages[i]); if (!alive) break;
       th.width = 310; th.height = Math.round(310 * PAGE_H / PAGE_W); th.getContext('2d').drawImage(full, 0, 0, th.width, th.height);
     }
+    io.disconnect();
   })();
   $('#pdf').onclick = async () => {
     const btn = $('#pdf'); btn.disabled = true; const prog = $('#prog'); prog.hidden = false;
