@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v61';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v62';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1234,7 +1234,8 @@ async function blankPic(it) {   // true when a drawing has (almost) nothing draw
 }
 /* The day's story for the Memory Book: what she photographed, in the order it happened, with a signpost for each place.
    In: decorated photos, photos Bao talked about, stamps (when there is no sticker page) and Stamp Maker photos.
-   A place with fewer than three of those is filled up with her plain photos from there, so no stop is left out. */
+   A place with fewer than three of those is filled up with her plain photos from there, so no stop is left out; a place with
+   only photos (none with her words) is filled up to six, so its page is full of pictures instead of empty space. */
 const JR = { X0:180, W:PAGE_W - 180 - 70, TOP:320, BOT:PAGE_H - 110, GAP:28, HEAD:104, TRAIL:100, SIDE:330 };
 async function journeyOf(d, its, cu) {
   if (cu === undefined) cu = await DB.kget('journey-' + d.n);
@@ -1245,24 +1246,28 @@ async function journeyOf(d, its, cu) {
   const main0 = i => i.type === 'snap' || wordy(i) || (i.type === 'stamp' && !board) || (i.type === 'photo' && board);
   const plain0 = i => i.type === 'shot' && !wordy(i) && !(i.snapId && live.has(i.snapId)) && !(i.stampId && live.has(i.stampId));
   const cand = its.filter(i => main0(i) || plain0(i)), plain = i => plain0(i) && !inn.has(i.id);
-  let ents = cand.filter(i => !out.has(i.id) && !(C.manual && plain(i))).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:placeOf[it.id] || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
+  let ents = cand.filter(i => !out.has(i.id)).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:placeOf[it.id] || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
   // No look-alikes: when two of the day's photos look almost the same, only one goes in (the one with her words first), and a
   // different photo from that place takes the empty spot. A photo she put in herself always stays.
   // The same goes for two photos of the same kind of thing (three photos of her socks): the first one stays.
-  // Photos taken a few seconds apart (a burst) only need to look roughly alike.
+  // Photos taken a few seconds apart (a burst) only need to look roughly alike; within a couple of minutes, fairly alike.
   const seen = [], things = new Set(), tk = it => Diary.thingKey(it);
   const dif = (a, b) => { let s = 0; for (let i = 0; i < a.small.length; i++) s += Math.abs(a.small[i] - b.small[i]); return s / a.small.length; };
   const alike = async it => {
     if (tk(it) && things.has(tk(it))) return true;
     const g = await Diary.sig(it); if (!g) return false;
-    return seen.some(o => Photos.same(g, o.g) || (Math.abs((it.created || 0) - o.t) < 20000 && dif(g, o.g) < 32));
+    return seen.some(o => Photos.same(g, o.g) || (Math.abs((it.created || 0) - o.t) < 20000 && dif(g, o.g) < 32) || (Math.abs((it.created || 0) - o.t) < 150000 && dif(g, o.g) < 28));
+  };
+  const plainAlike = async it => {   // a plain photo that only fills space must be clearly different from every photo already in
+    if (await alike(it)) return true;
+    const g = await Diary.sig(it); return !!g && seen.some(o => dif(g, o.g) < 24);
   };
   const note = async it => { const g = await Diary.sig(it); if (g) seen.push({ g, t:it.created || 0 }); if (tk(it)) things.add(tk(it)); };
   const drop = new Set();
   if (!C.manual) {
     for (const e of ents.filter(e => !e.plain).sort((a, b) => wordy(b.it) - wordy(a.it) || a.t - b.t)) { if (!inn.has(e.it.id) && await alike(e.it)) drop.add(e.it.id); else await note(e.it); }
     ents = ents.filter(e => !drop.has(e.it.id));
-  }
+  } else for (const e of ents) if (!e.plain) await note(e.it);   // her own choices: fill-ins must differ from all of them
   const secs = [];
   for (const e of ents) { const s = secs[secs.length - 1]; if (s && s.p.n === e.p.n) s.all.push(e); else secs.push({ p:e.p, t:e.t, all:[e] }); }
   for (const s of secs) {
@@ -1272,10 +1277,11 @@ async function journeyOf(d, its, cu) {
       const pick = new Set(Array.from({ length:Math.min(n, rest.length) }, (_, k) => rest[Math.floor((k + .5) * rest.length / n)]));
       rest.forEach(e => { if (!pick.has(e)) drop.add(e.it.id); }); keep = keep.filter(e => !drop.has(e.it.id));
     }
-    const extra = s.all.filter(e => e.plain), want = Math.min(extra.length, Math.max(0, 3 - keep.length));
+    const goal = s.p.e === '🚗' ? 4 : keep.some(e => wordy(e.it)) ? (C.manual ? 0 : 3) : 6;   // photos only: up to six (her own day: only those stops)
+    const extra = s.all.filter(e => e.plain), want = Math.min(extra.length, Math.max(0, goal - keep.length));
     for (let k = 0; k < want; k++) {   // spread over her time there; a look-alike gives its spot to the nearest photo that is different
-      const at = Math.floor((k + .5) * extra.length / want), tryOrder = extra.map((e, i) => i).sort((a, b) => Math.abs(a - at) - Math.abs(b - at)).slice(0, 8);
-      for (const i of tryOrder) { const e = extra[i]; if (keep.includes(e) || await alike(e.it)) continue; keep.push(e); await note(e.it); break; }
+      const at = Math.floor((k + .5) * extra.length / want), tryOrder = extra.map((e, i) => i).sort((a, b) => Math.abs(a - at) - Math.abs(b - at)).slice(0, 12);
+      for (const i of tryOrder) { const e = extra[i]; if (keep.includes(e) || await plainAlike(e.it)) continue; keep.push(e); await note(e.it); break; }
     }
     s.ents = keep.sort((a, b) => a.t - b.t); s.items = s.ents.map(e => e.it);
     for (const it of s.items) if (!it.w || !it.h) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
@@ -1297,7 +1303,7 @@ async function journeyOf(d, its, cu) {
         m.font = `500 38px ${FONT_B}`; const lines = []; let line = '';
         for (const word of Diary.words(it).split(/\s+/)) { const t = line ? line + ' ' + word : word; if (m.measureText(t).width > tw - 70 && line) { lines.push(line); line = word; } else line = t; }
         if (line) lines.push(line);
-        const show = lines.slice(0, 7); if (show.length < lines.length) show[6] += '…';
+        const show = lines.slice(0, 9); if (show.length < lines.length) show[8] += '…';
         blocks.push({ kind:'bao', h:Math.max(ph, show.length * 54 + 110), sec:s, it, pw, ph, lines:show });
         continue;
       }
@@ -1466,6 +1472,8 @@ async function renderPage(p) {
   const ctx = c.getContext('2d');
   const name = (await DB.kget('name')) || KID;
   await bookArt();
+  // In the animated book (p.fx is a list) these pictures are not painted: the player puts them on top, moving.
+  const put = (im, x, y, w, h, a, r = 0, o = '50% 100%') => p.fx ? p.fx.push({ src:im.src, x, y, w, h, a, r, o }) : ctx.drawImage(im, x, y, w, h);
   if (p.kind === 'cover') {
     // a sunny painted meadow, a bouncy candy-coloured title, and the family jumping for joy with Bao
     if (ART.cover) drawCover(ctx, ART.cover, 0, 0, PAGE_W, PAGE_H);
@@ -1489,11 +1497,12 @@ async function renderPage(p) {
       let h = n > 4 ? 330 : 380, w = h * im.width / im.height; if (w > gap * 1.15) { h *= gap * 1.15 / w; w = gap * 1.15; }
       const x = 60 + gap * (i + .5), up = i % 2 ? 70 : 10, base = 1440 + (i % 2 ? -20 : 30);
       shadow(x, base + 18, w * .38);
-      ctx.save(); ctx.translate(x, base - up); ctx.rotate((i % 2 ? 1 : -1) * .09); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+      if (p.fx) put(im, x - w / 2, base - up - h, w, h, 'hop', (i % 2 ? 1 : -1) * .09);
+      else { ctx.save(); ctx.translate(x, base - up); ctx.rotate((i % 2 ? 1 : -1) * .09); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore(); }
     });
     const bao = ART.bao.cheer;
-    if (bao) { const h = n ? 360 : 520, w = h * bao.width / bao.height, x = n ? PAGE_W - 170 : PAGE_W / 2, y = n ? 1700 : 1560; shadow(x, y + 10, w * .4); ctx.drawImage(bao, x - w / 2, y - h - 40, w, h); }
-    if (!n && ART.bao.wave) { const im = ART.bao.wave, h = 300, w = h * im.width / im.height; shadow(250, 1600, w * .4); ctx.drawImage(im, 250 - w / 2, 1590 - h, w, h); }
+    if (bao) { const h = n ? 360 : 520, w = h * bao.width / bao.height, x = n ? PAGE_W - 170 : PAGE_W / 2, y = n ? 1700 : 1560; shadow(x, y + 10, w * .4); put(bao, x - w / 2, y - h - 40, w, h, 'jump'); }
+    if (!n && ART.bao.wave) { const im = ART.bao.wave, h = 300, w = h * im.width / im.height; shadow(250, 1600, w * .4); put(im, 250 - w / 2, 1590 - h, w, h, 'wave'); }
     return c;
   }
   if (p.kind === 'end') {
@@ -1508,7 +1517,7 @@ async function renderPage(p) {
     pill(ctx, 'Thank you, Taiwan!  謝謝台灣！', PAGE_W / 2, 1170, 44, '#e5533d', { w:700 });
     ctx.font = `500 40px ${FONT_B}`; ctx.fillStyle = '#5a5070'; ctx.textAlign = 'center'; ctx.fillText(`Made by ${name}, age 6, on the road in December 2026`, PAGE_W / 2, 1280);
     const fam = await Family.list(); let x = PAGE_W / 2 - (fam.length * 150) / 2 + 75;
-    for (const m of fam) { try { const im = await loadImg(m.url), h = 210, w = h * im.width / im.height; ctx.drawImage(im, x - w / 2, 1540 - h, w, h); } catch (_) {} x += 150; }
+    for (const m of fam) { try { const im = await loadImg(m.url), h = 210, w = h * im.width / im.height; put(im, x - w / 2, 1540 - h, w, h, 'hop'); } catch (_) {} x += 150; }
     if (!fam.length) { ctx.font = '90px serif'; ctx.fillText('✈️ 🍓 🐑 🐥 🐐 🎡 🏠', PAGE_W / 2, 1480); }
     grass(ctx, { c:'#4f9a4f' });
     return c;
@@ -1525,11 +1534,15 @@ async function renderPage(p) {
     ctx.save(); roundRect(ctx, -w / 2, -h / 2, w, h, 40); ctx.clip();
     if (ART.day[d.n]) ctx.drawImage(ART.day[d.n], -w / 2, -h / 2, w, h); else { ctx.fillStyle = mix(d.c, .3); ctx.fillRect(-w / 2, -h / 2, w, h); ctx.font = '300px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.emoji, 0, 0); }
     ctx.restore(); ctx.strokeStyle = d.c; ctx.lineWidth = 8; roundRect(ctx, -w / 2 - 20, -h / 2 - 20, w + 40, h + 40, 56); ctx.stroke(); ctx.restore();
+    if (p.fx && ART.day[d.n]) p.fx.push({ src:ART.day[d.n].src, x:PAGE_W / 2 - w / 2, y:top, w, h, a:'scene', r:-.015, o:'50% 50%' });   // the day's picture slowly drifts closer
     // the DAY badge: a round sticker over the corner of the picture
-    ctx.save(); ctx.translate(150, top + 10); ctx.rotate(-.12); ctx.shadowColor = 'rgba(40,20,70,.3)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 8;
-    ctx.fillStyle = '#fff'; ctx.beginPath(); for (let a = 0; a < 24; a++) { const r = a % 2 ? 112 : 126, t = a * Math.PI / 12; ctx.lineTo(Math.cos(t) * r, Math.sin(t) * r); } ctx.closePath(); ctx.fill(); ctx.shadowColor = 'transparent';
-    ctx.fillStyle = d.c; ctx.beginPath(); ctx.arc(0, 0, 100, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = `700 40px ${FONT_D}`; ctx.fillText('DAY', 0, -30); ctx.font = `700 110px ${FONT_D}`; ctx.fillText(d.n, 0, 70); ctx.restore();
+    const bc = p.fx ? document.createElement('canvas') : null, bx = bc ? bc.getContext('2d') : ctx;   // in the animated book it sits on top of the moving picture
+    if (bc) { bc.width = bc.height = 300; }
+    bx.save(); bx.translate(bc ? 150 : 150, bc ? 150 : top + 10); bx.rotate(-.12); bx.shadowColor = 'rgba(40,20,70,.3)'; bx.shadowBlur = 14; bx.shadowOffsetY = 8;
+    bx.fillStyle = '#fff'; bx.beginPath(); for (let a = 0; a < 24; a++) { const r = a % 2 ? 112 : 126, t = a * Math.PI / 12; bx.lineTo(Math.cos(t) * r, Math.sin(t) * r); } bx.closePath(); bx.fill(); bx.shadowColor = 'transparent';
+    bx.fillStyle = d.c; bx.beginPath(); bx.arc(0, 0, 100, 0, Math.PI * 2); bx.fill();
+    bx.fillStyle = '#fff'; bx.textAlign = 'center'; bx.font = `700 40px ${FONT_D}`; bx.fillText('DAY', 0, -30); bx.font = `700 110px ${FONT_D}`; bx.fillText(d.n, 0, 70); bx.restore();
+    if (bc) p.fx.push({ src:bc.toDataURL(), x:0, y:top + 10 - 150, w:300, h:300, a:'badge', r:0, o:'50% 50%' });
     const ty = top + h + 190;
     bubbleText(ctx, d.title, PAGE_W / 2, ty, 104, { maxW:PAGE_W - 120 });
     pill(ctx, d.zh, PAGE_W / 2, ty + 100, 46, d.c, { font:FONT_B, w:700, fill:'#fff' });
@@ -1548,7 +1561,7 @@ async function renderPage(p) {
     });
     grass(ctx, d);
     const bw = d.n % 2 ? ART.bao.wave : ART.bao.cheer;   // Bao waves (or cheers) from the grass
-    if (bw) { const h = 250, w = h * bw.width / bw.height, x = d.n % 2 ? PAGE_W - 130 - w / 2 : 130 - w / 2 + 20; ctx.drawImage(bw, x, PAGE_H - h - 20, w, h); }
+    if (bw) { const h = 250, w = h * bw.width / bw.height, x = d.n % 2 ? PAGE_W - 130 - w / 2 : 130 - w / 2 + 20; put(bw, x, PAGE_H - h - 20, w, h, d.n % 2 ? 'wave' : 'jump'); }
     return c;
   }
   if (p.kind === 'full') { const img = await blobToImage(p.item.blob); ctx.drawImage(img, 0, 0, PAGE_W, PAGE_H); return c; }
@@ -1564,9 +1577,9 @@ async function renderPage(p) {
     ctx.fillStyle = '#5a5070'; ctx.font = `400 34px ${FONT_B}`; ctx.fillText(new Date(p.item.created).toLocaleString('en-SG', { timeZone:'Asia/Taipei', weekday:'long', hour:'numeric', minute:'2-digit' }), PAGE_W / 2, y + h + 110);
   } else if (p.kind === 'journey') {
     await drawJourney(ctx, p);
-    if (ART.bao.peek) { const im = ART.bao.peek, w = 170, h = w * im.height / im.width; ctx.drawImage(im, 14, PAGE_H - h - 4, w, h); }   // Bao peeking up at the bottom of the trail
+    if (ART.bao.peek) { const im = ART.bao.peek, w = 170, h = w * im.height / im.width; put(im, 14, PAGE_H - h - 4, w, h, 'peek'); }   // Bao peeking up at the bottom of the trail
     if (p.ink && p.ink.length && typeof Diary !== 'undefined') Diary.ink(ctx, p.ink);
-    if (p.stk && p.stk.length && typeof Diary !== 'undefined') await Diary.bake(ctx, p.stk);
+    if (p.stk && p.stk.length && typeof Diary !== 'undefined' && !p.fx) await Diary.bake(ctx, p.stk);   // the player makes them dance instead
   } else if (p.kind === 'drawings') {
     dayHeader(ctx, d, 'My drawings');
     const top = 320, boxH = (PAGE_H - top - 120) / 2;
@@ -1634,6 +1647,7 @@ routes.book = async () => {
   app.innerHTML = `<div class="screen">
     ${bar('My Memory Book', `${pages.length} pages so far — it grows every day!`)}
     <div class="book-actions">
+      <button class="btn play" data-go="#/play">🎬 Play my book</button>
       <button class="btn" id="pdf">📕 Make my PDF book</button>
       <button class="btn teal" id="arr">✂️ Make my diary</button>
       <span class="note" id="pdfnote">Keeps forever: save it to OneDrive or Files.</span>
