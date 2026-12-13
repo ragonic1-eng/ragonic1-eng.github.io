@@ -190,7 +190,11 @@ export function splitDiary(s) {
   // the thing on its own line (or before a '|'); if the model ran them together, the lowercase thing ends where the capital starts
   const t = String(s || '').replace(/[\u200b-\u200f\ufeff]/g, '');
   const m = t.match(/^\s*THING\s*:\s*([^\n|]{0,40})(?:\n|\|)([\s\S]*)$/i) || t.match(/^\s*(?:THING|Thing|thing)\s*:\s*([a-z0-9 '-]{0,40}?)\s*(?=[A-Z"“])([\s\S]*)$/);
-  if (!m) return { thing: '', line: cleanDiary(t.replace(/^\s*THING\s*:\s*/i, '')) };
+  if (!m) {   // no label: a short lowercase thing before the line (on its own line, or run straight into it)
+    const n = t.match(/^\s*([a-z][a-z0-9 '-]{0,38}?)\s*(?:\n|\|)\s*([\s\S]+)$/) || t.match(/^\s*([a-z][a-z0-9 '-]{0,38}?)\s+(?=[A-Z"“])([\s\S]+)$/);
+    if (n && n[1].trim().split(/\s+/).length <= 3) return { thing: n[1].trim().slice(0, 40), line: cleanDiary(n[2]) };
+    return { thing: '', line: cleanDiary(t.replace(/^\s*THING\s*:\s*/i, '')) };
+  }
   return { thing: m[1].toLowerCase().replace(/[^a-z0-9 '-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40), line: cleanDiary(m[2]) };
 }
 export function cleanDiary(s) {
