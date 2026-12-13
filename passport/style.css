@@ -1329,23 +1329,24 @@ body[data-screen="journey"] #app{padding:calc(10px + var(--safe-t)) 12px calc(10
 .dy-ink-w i{display:block;border-radius:50%;min-width:8px;min-height:8px}
 .dy-ink-c.on,.dy-ink-w.on{outline:4px solid var(--c);outline-offset:2px}
 
-/* ---------- Play my book: the animated picture book ---------- */
+/* ---------- Play my book: the interactive picture book, full screen ---------- */
 .btn.play{background:linear-gradient(135deg,#ff6f9f,#ffb13b);color:#fff}
 body[data-screen=play] #buddy{display:none}
-.pb{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:radial-gradient(circle at 50% 28%,#4a4290,#1f1a3d 72%);overflow:hidden;user-select:none;-webkit-user-select:none}
-.pb::before{content:'';position:absolute;inset:0;background-image:radial-gradient(#fff 1.3px,transparent 1.8px);background-size:48px 48px;opacity:.13;pointer-events:none}
-.pb-top{position:relative;z-index:3;display:flex;align-items:center;gap:12px;padding:max(10px,env(safe-area-inset-top)) 14px 4px}
-.pb-top b{flex:1;text-align:center;color:#fff;font:700 22px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pb-x{width:56px;height:56px;flex:none;border-radius:50%;border:0;background:#fff;color:#3f3a78;font-size:24px;box-shadow:0 4px 0 rgba(0,0,0,.3)}
-.pb .snd{display:flex;gap:8px}
-.pb-stage{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:6px 12px;touch-action:none}
-.pb-book{position:relative;transform-style:preserve-3d}
-.pb-page{position:absolute;inset:0;container-type:size;transform-origin:0 50%;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:10px;overflow:hidden;background:#fffaf0;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.pb{position:fixed;inset:0;z-index:30;overflow:hidden;background:#fffaf0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pb-stage{position:absolute;inset:0;touch-action:none;transition:background .4s}
+.pb-book{position:absolute}
+.pb-flip{position:absolute;inset:0;pointer-events:none}
+.pb-page{position:absolute;inset:0;container-type:size;overflow:hidden}
 .pb-canvas{width:100%;height:100%;display:block}
 .pb-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.pb-shade{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(20,10,40,.6),rgba(20,10,40,.1))}
+.pb-fx [data-tap]{pointer-events:auto;cursor:pointer}
+.pb-x{position:absolute;z-index:3;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;border:0;background:rgba(255,255,255,.82);color:#4a4290;font-size:20px;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.pb-snd{position:absolute;z-index:3;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top))}
+.pb-snd .snd{display:flex;gap:8px}.pb-snd .snd button{opacity:.85}
+.pb-n{position:absolute;z-index:3;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px 14px;border-radius:99px;background:rgba(43,35,64,.6);color:#fff;font:700 16px var(--display);opacity:0;pointer-events:none}
+.pb-n.on{animation:pbN 2.2s ease both}
 .pb-pic{position:absolute}
-.pb-pic img{width:100%;height:100%;display:block;object-fit:contain}
+.pb-pic img{width:100%;height:100%;display:block;object-fit:contain;pointer-events:none}
 .pb-pic.scene{overflow:hidden;border-radius:3.6%/4.8%}
 .pb-pic.scene img{object-fit:cover;animation:pbKen 16s ease-in-out infinite alternate}
 .pb-pic.wave img{transform-origin:50% 96%;animation:pbWave 2.6s ease-in-out infinite}
@@ -1353,26 +1354,35 @@ body[data-screen=play] #buddy{display:none}
 .pb-pic.hop img{transform-origin:50% 100%;animation:pbJump 2.2s ease-in-out infinite}
 .pb-pic.hop:nth-of-type(2n) img{animation-delay:-.7s}.pb-pic.hop:nth-of-type(3n) img{animation-delay:-1.3s}
 .pb-pic.peek img{transform-origin:50% 100%;animation:pbPeek 5s ease-in-out infinite}
+.pb-pic.badge img{animation:pbBeat 2.6s ease-in-out infinite}
+.pb-hot{position:absolute;border-radius:24px}
+.pb-hot.say i{position:absolute;right:-1.5cqw;top:-2.2cqw;font-size:3.6cqw;font-style:normal;line-height:1;animation:pbBob 2.4s ease-in-out infinite}
+.pb-hot.poke{animation:pbGlow .9s ease}
+.pb-hot.hint{animation:pbGlow .9s ease}
+.pb-word{position:absolute;border-radius:10px;background:rgba(255,214,64,.45);box-shadow:0 0 0 3px rgba(255,190,40,.55);transition:left .12s,top .12s,width .12s;pointer-events:none}
 .pb-stk{position:absolute;display:grid;place-items:center}
-.pb-stk img{width:100%;display:block;filter:drop-shadow(0 4px 5px rgba(0,0,0,.22))}
+.pb-stk img{width:100%;display:block;pointer-events:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.22))}
 .pb-stk span{line-height:1;display:block}
 .pb-page .pop{transform:scale(0)}
 .pb-page.in .pop{animation:pbPop .6s cubic-bezier(.3,1.7,.5,1) both}
+.pb-stk.poke .pop,.pb-pic.poke,.pb-go.poke span{animation:pbBoing .8s cubic-bezier(.3,1.6,.5,1)}
+.pb-stk.hint .pop,.pb-pic.hint{animation:pbHint .7s ease}
 .mv.wig{animation:pbWig 1.8s ease-in-out infinite}
 .mv.bob{animation:pbBob 2.2s ease-in-out infinite}
 .mv.beat{animation:pbBeat 1.4s ease-in-out infinite}
 .mv.sway{transform-origin:50% 90%;animation:pbSway 3s ease-in-out infinite}
 .mv.jelly{animation:pbJelly 2.4s ease-in-out infinite}
 .mv.spin{animation:pbSpin 7s ease-in-out infinite}
+.pb-go{position:absolute;transform:translate(-50%,-50%);font-size:6.5cqw;line-height:1;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25));padding:1cqw}
+.pb-go span{display:block;transition:transform .25s}
 .pb-sp{position:absolute;line-height:1}
 .pb-sp.twk{animation:pbTwk 2.8s ease-in-out infinite both}
 .pb-sp.fall{animation:pbFall 10s linear infinite both}
 .pb-sp.rise{animation:pbRise 11s ease-in-out infinite both}
-.pb-nav{position:relative;z-index:3;display:flex;align-items:center;justify-content:center;gap:26px;padding:6px 14px max(12px,env(safe-area-inset-bottom))}
-.pb-nav span{min-width:96px;text-align:center;color:#fff;font:700 20px var(--display)}
-.pb-arrow{width:76px;height:76px;border-radius:50%;border:0;background:#fff;color:#4a4290;font-size:32px;box-shadow:0 5px 0 rgba(0,0,0,.3)}
-.pb-arrow:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
-.pb-arrow:disabled{opacity:.3}
+@keyframes pbN{0%{opacity:0}15%,70%{opacity:1}100%{opacity:0}}
+@keyframes pbGlow{0%{box-shadow:0 0 0 0 rgba(255,200,60,0);background:rgba(255,230,120,0)}30%{box-shadow:0 0 0 6px rgba(255,200,60,.6);background:rgba(255,230,120,.25)}100%{box-shadow:0 0 0 14px rgba(255,200,60,0);background:rgba(255,230,120,0)}}
+@keyframes pbBoing{0%{transform:scale(1)}30%{transform:scale(1.35) rotate(-10deg)}55%{transform:scale(.9) rotate(6deg)}80%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes pbHint{0%,100%{transform:translateY(0)}40%{transform:translateY(-8%)}}
 @keyframes pbKen{from{transform:scale(1)}to{transform:scale(1.1) translate(-2%,1%)}}
 @keyframes pbWave{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg)}}
 @keyframes pbJump{0%,55%,100%{transform:translateY(0) scale(1,1)}62%{transform:translateY(0) scale(1.08,.92)}75%{transform:translateY(-12%) scale(.96,1.05)}88%{transform:translateY(0) scale(1.05,.95)}}
@@ -1388,5 +1398,3 @@ body[data-screen=play] #buddy{display:none}
 @keyframes pbFall{0%{opacity:0;transform:translateY(-5cqh) rotate(0)}8%{opacity:1}100%{opacity:.9;transform:translateY(110cqh) translateX(6cqw) rotate(300deg)}}
 @keyframes pbRise{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-70cqh) translateX(-4cqw)}}
 @media (prefers-reduced-motion:reduce){.pb *{animation:none!important}.pb-page .pop{transform:none}}
-.pb-pic.badge img{animation:pbBeat 2.6s ease-in-out infinite}
-@media (max-width:440px){.pb-top b{font-size:17px}.pb-arrow{width:68px;height:68px}}

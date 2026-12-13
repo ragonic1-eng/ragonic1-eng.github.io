@@ -218,7 +218,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v62';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v63';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1392,12 +1392,14 @@ async function drawJourney(ctx, p) {
   for (const b of B) {
     const sign = side => {
       const road = b.sec.p.e === '🚗', cy = b.y + 50;
+      if (p.fx) p.fx.push({ a:'stop', x:JR.TRAIL, y:cy, n:b.sec.p.n });   // the animated book drives a little car down the trail
       ctx.save(); ctx.shadowColor = 'rgba(40,20,70,.2)'; ctx.shadowOffsetY = 4; ctx.shadowBlur = 8;
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(JR.TRAIL, cy, 58, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       const rg = ctx.createRadialGradient(JR.TRAIL - 14, cy - 18, 6, JR.TRAIL, cy, 48); rg.addColorStop(0, road ? '#e2ddd2' : mix(d.c, .45)); rg.addColorStop(1, road ? '#b9b2a3' : d.c);
       ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(JR.TRAIL, cy, 47, 0, Math.PI * 2); ctx.fill();
       ctx.font = '52px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.sec.p.e, JR.TRAIL, cy + 4); ctx.textBaseline = 'alphabetic';
       const name = b.sec.p.n + (b.cont ? ' (more)' : ''); let yy = b.y + 52;
+      if (p.fx) p.fx.push({ a:'say', x:JR.TRAIL - 60, y:b.y - 10, w:side ? JR.X0 + JR.SIDE - JR.TRAIL + 40 : 700, h:side ? 190 : JR.HEAD + 10, text:b.sec.p.n });
       if (side) {
         ctx.textAlign = 'left'; ctx.fillStyle = road ? '#6f6a5e' : '#2b2340'; ctx.font = `700 ${road ? 40 : 44}px ${FONT_D}`;
         const words = name.split(' '); let line = ''; for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > JR.SIDE - 30 && line) { ctx.fillText(line, JR.X0, yy); line = w; yy += 50; } else line = t; } ctx.fillText(line, JR.X0, yy, JR.SIDE - 30);
@@ -1413,11 +1415,13 @@ async function drawJourney(ctx, p) {
       let x = JR.X0;
       for (const c of b.cells) {
         const road = c.sec.p.e === '🚗', ph = b.h - 70, img = await blobToImage(c.it.blob), rot = [-.014, .012, -.008, .016][n++ % 4];
+        if (p.fx) p.fx.push({ a:'stop', x:c === b.cells[0] ? JR.TRAIL : x + c.w / 2, y:b.y + 30, n:c.sec.p.n, skip:c !== b.cells[0] });
         if (c === b.cells[0]) {   // the stop's dot on the trail
           ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(JR.TRAIL, b.y + 30, 44, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = road ? '#b9b2a3' : d.c; ctx.beginPath(); ctx.arc(JR.TRAIL, b.y + 30, 35, 0, Math.PI * 2); ctx.fill();
           ctx.font = '40px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.sec.p.e, JR.TRAIL, b.y + 33); ctx.textBaseline = 'alphabetic';
         }
+        if (p.fx) p.fx.push({ a:'say', x, y:b.y - 10, w:c.w, h:96, text:c.sec.p.n });
         pill(ctx, c.sec.p.n, x + c.w / 2, b.y + 28, 30, road ? '#cfc8b8' : d.c, { fill:road ? '#f6f3ec' : mix(d.c, .86), ink:road ? '#6f6a5e' : '#2b2340', w:700, maxW:c.w - 50 });
         ctx.fillStyle = '#8a7f6a'; ctx.font = `500 24px ${FONT_B}`; ctx.textAlign = 'center'; ctx.fillText(Place.clock(c.sec.t), x + c.w / 2, b.y + 82);
         const py = b.y + 96, h2 = ph - 26;
@@ -1460,6 +1464,11 @@ async function drawJourney(ctx, p) {
       ctx.fillStyle = '#fffdf6'; ctx.fillRect(-1, bh / 2 - 22, 8, 42);
       ctx.strokeStyle = mix(d.c, .7); ctx.lineWidth = 2; ctx.setLineDash([6, 8]); b.lines.forEach((l, i) => { ctx.beginPath(); ctx.moveTo(30, 76 + i * 54); ctx.lineTo(bw - 30, 76 + i * 54); ctx.stroke(); }); ctx.setLineDash([]);
       ctx.textAlign = 'left'; ctx.fillStyle = '#2b2a52'; ctx.font = `500 38px ${FONT_B}`; b.lines.forEach((l, i) => ctx.fillText(l, 36, 64 + i * 54));
+      if (p.fx) {
+        const words = []; let s = 0;
+        b.lines.forEach((l, li) => { let x0 = 36; for (const w of l.split(' ')) { const ww = ctx.measureText(w).width; words.push({ x:bx + x0 - 6, y:by + 64 + li * 54 - 40, w:ww + 12, h:52, s, e:s + w.length }); x0 += ctx.measureText(w + ' ').width; s += w.length + 1; } });
+        p.fx.push({ a:'say', x:bx - 40, y:by, w:bw + 40, h:bh, text:b.lines.join(' ').replace(/…$/, ''), words, cue:1 });
+      }
       if (ART.bao.write) ctx.drawImage(ART.bao.write, bw - 96, bh - 94, 84 * ART.bao.write.width / ART.bao.write.height, 84);
       else { ctx.font = '40px serif'; ctx.textAlign = 'right'; ctx.fillText('✏️', bw - 14, bh - 12); }
       ctx.restore();
@@ -1481,6 +1490,7 @@ async function renderPage(p) {
     pill(ctx, 'TAIWAN PASSPORT · 台灣護照', PAGE_W / 2, 104, 34, '#e5533d', { ink:'#e5533d', w:700 });
     const T = (t, y, sz) => bubbleText(ctx, t, PAGE_W / 2, y, sz, { maxW:PAGE_W - 140 });
     T(`${name}'s`, 290, 130); T('Taiwan', 470, 196); T('Adventure!', 640, 150);
+    if (p.fx) p.fx.push({ a:'say', x:80, y:170, w:PAGE_W - 160, h:620, text:`${name}'s Taiwan Adventure! 台灣歡樂之旅`, cue:1 });
     // the Chinese title on a red ribbon, and the dates on a little tag
     ctx.save(); ctx.translate(PAGE_W / 2, 742); ctx.rotate(-.025);
     ctx.fillStyle = '#b8322a'; [[-1, 1], [1, -1]].forEach(([s]) => { ctx.beginPath(); ctx.moveTo(s * 250, -34); ctx.lineTo(s * 330, -34); ctx.lineTo(s * 300, 0); ctx.lineTo(s * 330, 34); ctx.lineTo(s * 250, 34); ctx.fill(); });
@@ -1514,6 +1524,7 @@ async function renderPage(p) {
       roundRect(ctx, -w / 2, -h / 2, w, h, 32); ctx.clip(); ctx.drawImage(ART.end, -w / 2, -h / 2, w, h); ctx.restore();
     } else { try { const b = await loadImg(BAO('sleepy')); ctx.drawImage(b, PAGE_W / 2 - 210, 180, 420, 420); } catch (_) {} }
     bubbleText(ctx, 'The End!', PAGE_W / 2, 1060, 150);
+    if (p.fx) p.fx.push({ a:'say', x:120, y:940, w:PAGE_W - 240, h:270, text:'The End! Thank you, Taiwan! 謝謝台灣！', cue:1 });
     pill(ctx, 'Thank you, Taiwan!  謝謝台灣！', PAGE_W / 2, 1170, 44, '#e5533d', { w:700 });
     ctx.font = `500 40px ${FONT_B}`; ctx.fillStyle = '#5a5070'; ctx.textAlign = 'center'; ctx.fillText(`Made by ${name}, age 6, on the road in December 2026`, PAGE_W / 2, 1280);
     const fam = await Family.list(); let x = PAGE_W / 2 - (fam.length * 150) / 2 + 75;
@@ -1545,6 +1556,7 @@ async function renderPage(p) {
     if (bc) p.fx.push({ src:bc.toDataURL(), x:0, y:top + 10 - 150, w:300, h:300, a:'badge', r:0, o:'50% 50%' });
     const ty = top + h + 190;
     bubbleText(ctx, d.title, PAGE_W / 2, ty, 104, { maxW:PAGE_W - 120 });
+    if (p.fx) p.fx.push({ a:'say', x:70, y:ty - 120, w:PAGE_W - 140, h:250, text:`Day ${d.n}! ${d.title} ${d.zh}`, cue:1 });
     pill(ctx, d.zh, PAGE_W / 2, ty + 100, 46, d.c, { font:FONT_B, w:700, fill:'#fff' });
     ctx.fillStyle = mix(d.c, .55, 0); ctx.font = `600 40px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText(`${d.wd} · ${prettyDate(d.date)}`, PAGE_W / 2, ty + 200);
     // where she went, as little tags joined by a dotted path
@@ -1556,7 +1568,7 @@ async function renderPage(p) {
       let x = (PAGE_W - tot) / 2;
       r.forEach((s2, k) => {
         if (k) { ctx.strokeStyle = mix(d.c, .2); ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.setLineDash([2, 14]); ctx.beginPath(); ctx.moveTo(x - 48, y); ctx.lineTo(x - 8, y); ctx.stroke(); ctx.setLineDash([]); }
-        pill(ctx, s2, x, y, 32, d.c, { left:true }); x += ws[k] + 56;
+        pill(ctx, s2, x, y, 32, d.c, { left:true }); if (p.fx) p.fx.push({ a:'stop', x:x + ws[k] / 2, y:y - 8, n:s2, route:1 }, { a:'say', x, y:y - 34, w:ws[k], h:60, text:s2 }); x += ws[k] + 56;
       });
     });
     grass(ctx, d);
@@ -1570,6 +1582,7 @@ async function renderPage(p) {
     dayHeader(ctx, d, 'My drawing');
     ctx.fillStyle = '#2b2340'; ctx.font = `600 44px ${FONT_D}`; ctx.textAlign = 'center';
     wrapText(ctx, p.item.promptText || '', PAGE_W / 2, 380, PAGE_W - 160, 54);
+    if (p.fx && p.item.promptText) p.fx.push({ a:'say', x:80, y:320, w:PAGE_W - 160, h:120, text:p.item.promptText, cue:1 });
     const img = await blobToImage(p.item.blob), w = PAGE_W - 140, h = w * img.height / img.width, y = 470;
     ctx.save(); ctx.translate(PAGE_W / 2, y + h / 2); ctx.rotate(-.015); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
     ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40); ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
@@ -1586,6 +1599,7 @@ async function renderPage(p) {
     for (let i = 0; i < p.items.length; i++) {
       const it = p.items[i], img = await blobToImage(it.blob), y0 = top + i * boxH;
       ctx.fillStyle = '#2b2340'; ctx.font = `600 38px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText(it.promptText || '', PAGE_W / 2, y0 + 56, PAGE_W - 160);
+      if (p.fx && it.promptText) p.fx.push({ a:'say', x:80, y:y0 + 6, w:PAGE_W - 160, h:76, text:it.promptText, cue:1 });
       const k = Math.min((PAGE_W - 260) / img.width, (boxH - 150) / img.height), w = img.width * k, h = img.height * k, cy = y0 + 90 + (boxH - 110) / 2;
       ctx.save(); ctx.translate(PAGE_W / 2, cy); ctx.rotate(i ? .015 : -.015); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
       ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 16, -h / 2 - 16, w + 32, h + 32); ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
@@ -1661,7 +1675,20 @@ routes.book = async () => {
     .then(n => { if (n && alive && location.hash.startsWith('#/book') && !$('#pdf').disabled) { cleanup(); routes.book(); } return n; });
   const firstJ = pages.find(p => p.kind === 'journey' && p.d.n === taipeiToday()) || pages.find(p => p.kind === 'journey');
   $('#arr').onclick = () => go(`#/journey/${firstJ ? firstJ.d.n : taipeiToday() || 1}`);
-  $$('.page-th').forEach(t => { const p = pages[+t.dataset.i]; if (p.kind === 'journey') { t.classList.add('tap'); t.onclick = () => go(`#/journey/${p.d.n}/${p.k}`); } });   // tap a journey page to arrange it
+  // Tap a page to change it where it was made: her diary (and the day's first page) in Make my diary, a drawing in the
+  // drawing pad (two on one page: the top or bottom half), My Day, the sticker page and Car Bingo in their own screens.
+  const where = (p, e, t) => {
+    const n = p.d && p.d.n;
+    if (p.kind === 'journey') return `#/journey/${n}/${p.k}`;
+    if (p.kind === 'divider') return `#/journey/${n}/0`;
+    if (p.kind === 'drawing') return `#/draw/${n}/${p.item.id}`;
+    if (p.kind === 'drawings') { const r = t.getBoundingClientRect(), it = p.items[e && e.clientY > r.top + r.height / 2 ? 1 : 0] || p.items[0]; return `#/draw/${n}/${it.id}`; }
+    if (p.kind === 'bingo') return `#/bingo/${n}`;
+    if (p.kind === 'full' && p.item.type === 'journal') return `#/journal/${n}`;
+    if (p.kind === 'full' && p.item.type === 'board') return `#/board/${n}`;
+    return null;
+  };
+  $$('.page-th').forEach(t => { const p = pages[+t.dataset.i]; if (where(p, null, t)) { t.classList.add('tap'); t.onclick = e => go(where(p, e, t)); } });
   (async () => { // thumbnails, one at a time
     for (let i = 0; i < pages.length && alive; i++) {
       const full = await renderPage(pages[i]); if (!alive) return;
@@ -1861,16 +1888,18 @@ const Voice = {
   },
   english() { return ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => /^en/i.test(v.lang)); },
   // Chinese characters are read by a Taiwanese voice, everything else by an English one.
-  say(text, done) {
+  say(text, done, onWord) {   // onWord(where in the text the word he is saying starts), for lighting words up
     if (!('speechSynthesis' in window) || Buddy.mute) return done && done();
     speechSynthesis.cancel(); if (!this.en) this.pick();
-    const parts = noEmoji(text).split(/([㐀-鿿]+)/).filter(p => p.trim());
+    const clean = noEmoji(text), parts = clean.split(/([㐀-鿿]+)/).filter(p => p.trim()); let base = 0;
     if (!parts.length) return done && done();
     Sound.duck(true); clearTimeout(this._duck); this._duck = setTimeout(() => Sound.duck(false), 3000 + text.length * 90 / this.speed());   // music goes quiet while Bao talks
     parts.forEach((p, i) => {
       const zh = /[㐀-鿿]/.test(p), u = new SpeechSynthesisUtterance(zh ? p : p.replace(/[()]/g, ', '));
       const v = zh ? this.zh : this.en; if (v) u.voice = v;
       u.lang = zh ? 'zh-TW' : (v ? v.lang : 'en-GB'); u.pitch = this.PITCH; u.rate = (zh ? .8 : 1) * this.speed();
+      const off = clean.indexOf(p, base); base = off + p.length;
+      if (onWord) { u.onstart = () => onWord(off); u.onboundary = e => { if (!e.name || e.name === 'word') onWord(off + e.charIndex); }; }
       if (i === parts.length - 1) { u.onend = u.onerror = () => { clearTimeout(this._duck); Sound.duck(false); done && done(); }; }
       speechSynthesis.speak(u);
     });
