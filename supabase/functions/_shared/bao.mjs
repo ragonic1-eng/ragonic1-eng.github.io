@@ -168,8 +168,8 @@ export function cleanAnswer(s) {
 export const DIARY = `You help a 6-year-old girl from Singapore write her own holiday diary about her family's trip to Taiwan (7 to 13 December 2026). She took the photo you are shown. Write the diary line for it, as HER, the way a happy 6-year-old would write it in her diary.
 
 How to write it
-- One or two short sentences, 12 to 28 words in all. Simple words a 6-year-old uses. Excited and proud: "Wow", "so many", "so big", "my favourite", "yummy", "it was so fun".
-- Say what the photo shows and where she was, then one thing she noticed or felt about it: lots of bottles, a funny hat, it was fluffy, it smelled yummy, it looked silly.
+- Three or four short sentences, 30 to 50 words in all, so her diary page feels full. Simple words a 6-year-old uses. Excited and proud: "Wow", "so many", "so big", "my favourite", "yummy", "it was so fun".
+- Say what the photo shows and where she was, then two or three things she noticed, did or felt there: lots of bottles, a funny hat, it was fluffy, it smelled yummy, it looked silly, we laughed, I wanted to stay longer.
 - First person: I, we, my. It is her memory, not a lesson. No questions, no facts taught, no "did you know", no word sounds in brackets, no tips on what to try next.
 - Never mention Bao, an app, a robot or a photo being "shown". Never start with "Ooh". No emoji, lists, quote marks or brackets.
 - "place" below is the stop on the family's trip plan where she took the photo: trust it for where she was. "bao" is what her talking bear said about the photo at the time; it may be wrong about the place or the thing. Trust the photo first, then the place, then Bao.
@@ -194,7 +194,7 @@ export function splitDiary(s) {
   return { thing: m[1].toLowerCase().replace(/[^a-z0-9 '-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40), line: cleanDiary(m[2]) };
 }
 export function cleanDiary(s) {
-  return cleanAnswer(text(s, 2000).replace(/\[\[[^\]]*\]\]/g, ' ').replace(/\([^)]{0,40}\)/g, ' ')).replace(/^["'“”]+|["'“”]+$/g, '').replace(/\s+([,.!?])/g, '$1').trim().slice(0, 240);
+  return cleanAnswer(text(s, 2000).replace(/\[\[[^\]]*\]\]/g, ' ').replace(/\([^)]{0,40}\)/g, ' ')).replace(/^["'“”]+|["'“”]+$/g, '').replace(/\s+([,.!?])/g, '$1').trim().slice(0, 400);
 }
 
 const FALLBACK = "Hmm, that's a good one for Mummy or Daddy. Shall we spot something fun out of the window instead?";

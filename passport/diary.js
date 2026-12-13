@@ -19,7 +19,7 @@ const Diary = {
      'diary'; 'diaryFor' remembers which answer it was made from, 'diaryMine' that she (or a grown-up) typed it. */
   stamp: it => it.bao ? it.bao.length + ':' + it.bao.slice(0, 16) : '',
   // 'thing' is the main thing in the photo (e.g. 'white sock'), so the book can leave out repeats; asked for once (thingV).
-  needs(it) { return it.type === 'shot' && !!it.bao && (it.thingV !== 2 || (!it.diaryMine && it.diaryFor !== this.stamp(it))); },
+  needs(it) { return it.type === 'shot' && !!it.bao && (it.thingV !== 3 || (!it.diaryMine && it.diaryFor !== this.stamp(it))); },
   // the main word of the thing ('white socks' -> 'sock'): two photos with the same main word show the same kind of thing
   thingKey(it) {
     const w = String(it.thing || '').trim().split(/\s+/).pop() || '';
@@ -53,8 +53,8 @@ const Diary = {
           body:JSON.stringify({ roomId:room.id, roomKey:room.key, diary:{ place:Place.of(it, ix).n, day:day ? day.title : '', bao:it.bao }, image:await this.small(it.blob) }) });
         const data = await r.json().catch(() => ({})); if (!data.diary) throw Error('none');
         const now = (await DB.get(it.id)) || it;
-        if (!now.diaryMine && (now.diaryFor !== this.stamp(now) || /THING\s*:/i.test(now.diary || ''))) { now.diary = it.diary = data.diary; now.diaryFor = it.diaryFor = this.stamp(now); }   // a line she typed, or one already written, stays
-        now.thing = it.thing = data.thing || ''; now.thingV = it.thingV = 2; await DB.put(now); it.updated = now.updated;
+        if (!now.diaryMine && (now.diaryFor !== this.stamp(now) || (now.thingV || 0) < 3 || /THING\s*:/i.test(now.diary || ''))) { now.diary = it.diary = data.diary; now.diaryFor = it.diaryFor = this.stamp(now); }   // a line she typed, or one already written, stays
+        now.thing = it.thing = data.thing || ''; now.thingV = it.thingV = 3; await DB.put(now); it.updated = now.updated;
       };
       const worker = async () => { while (k < todo.length && bad < 3) { const it = todo[k++]; try { await one(it); done++; bad = 0; } catch (_) { bad++; } if (tick) tick(Math.min(k, todo.length), todo.length); } };
       await Promise.all([worker(), worker()]);

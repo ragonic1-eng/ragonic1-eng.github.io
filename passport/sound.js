@@ -66,6 +66,14 @@ const Sound = (() => {
     flick() { const t = ctx.currentTime; tone(sfxBus, t, 900, .14, { vol: .09, type: 'triangle', f2: 450, glide: .1 }); hiss(sfxBus, t, .08, .05, 9000, 2); },   // icy scoop
     zap() { const t = ctx.currentTime; hiss(sfxBus, t, .12, .1, 4500, 3); tone(sfxBus, t, 1400, .1, { vol: .05, type: 'square', f2: 380, glide: .09 }); },
     steam() { const t = ctx.currentTime; hiss(sfxBus, t, .7, .28, 1400, .5); tone(sfxBus, t, 220, .45, { vol: .14, f2: 70, glide: .35 }); },
+    flip() {   // a page turning: a papery swish that rises and falls, and a soft landing
+      const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.Q.value = .9;
+      f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(4200, t + .28); f.frequency.exponentialRampToValueAtTime(1500, t + .6);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .12); g.gain.exponentialRampToValueAtTime(.08, t + .4); g.gain.exponentialRampToValueAtTime(.0001, t + .65);
+      s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t); s.stop(t + .7);
+      tone(sfxBus, t + .55, 150, .14, { vol: .09, f2: 90, glide: .1 });
+    },
     poof() { const t = ctx.currentTime; tone(sfxBus, t, 480, .14, { vol: .16, f2: 1150, glide: .1 }); [86, 90, 93].forEach((m, i) => tone(sfxBus, t + .05 + i * .05, hz(m), .22, { vol: .06, type: 'triangle' })); },
   };
   /* ------------------------------------------------ recorded sounds and music (loaded after the first tap) */
@@ -144,7 +152,7 @@ const Sound = (() => {
   }
   // sunny track everywhere, the calm lullaby on the journal pages, a night-market tune on Taipei day (day 6),
   // and the made-live Lantern Hop in the Night Market Guard game (it has no recording)
-  const mood = () => /^#\/guard/.test(location.hash) ? 'game' : /^#\/journal/.test(location.hash) ? 'calm' : /^#\/\w+\/6(\/|$)/.test(location.hash) ? 'night' : 'sunny';
+  const mood = () => /^#\/guard/.test(location.hash) ? 'game' : /^#\/(journal|play)/.test(location.hash) ? 'calm' : /^#\/\w+\/6(\/|$)/.test(location.hash) ? 'night' : 'sunny';
   function level() { const v = srcNode ? .55 : MUSIC_VOL; return ducked ? v * .3 : v; }
   function setBus(tc = .5) { musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(level(), ctx.currentTime, tc); }
   function startMusic() {
@@ -223,5 +231,5 @@ const Sound = (() => {
   }
   const buttons = () => `<div class="snd"><button data-snd="music"></button><button data-snd="sfx"></button></div>`;
   const paintAll = root => (root || document).querySelectorAll('[data-snd]').forEach(paint);
-  return { play, duck, buttons, paintAll, on: k => st[k] };
+  return { play, duck, buttons, paintAll, on: k => st[k], unlock };
 })();
