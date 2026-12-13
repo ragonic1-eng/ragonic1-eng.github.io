@@ -10,6 +10,8 @@ const Sound = (() => {
   function init() {
     if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    // iPad / iPhone: without this, the ring/silent switch mutes every sound in the app (Safari 16.4+ / iOS 17+)
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     ctx = new AC();
     const master = ctx.createGain(); master.gain.value = .9; master.connect(ctx.destination);
     // a soft echo makes the music box and sparkles shimmer
@@ -74,13 +76,16 @@ const Sound = (() => {
       s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t); s.stop(t + .7);
       tone(sfxBus, t + .55, 150, .14, { vol: .09, f2: 90, glide: .1 });
     },
+    zoom() {   // a little car or plane setting off
+      const t = ctx.currentTime; tone(sfxBus, t, 260, .45, { vol: .12, type: 'sawtooth', f2: 520, glide: .35 }); hiss(sfxBus, t, .4, .12, 2500, .8);
+    },
     poof() { const t = ctx.currentTime; tone(sfxBus, t, 480, .14, { vol: .16, f2: 1150, glide: .1 }); [86, 90, 93].forEach((m, i) => tone(sfxBus, t + .05 + i * .05, hz(m), .22, { vol: .06, type: 'triangle' })); },
   };
   /* ------------------------------------------------ recorded sounds and music (loaded after the first tap) */
   const FILES = { drop: 'drop', drop2: 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare', boop: 'boop',
-                  bloop: 'bloop', aww: 'aww', cheer: 'cheer', sunny: 'music-sunny', calm: 'music-calm', night: 'music-night' };
+                  bloop: 'bloop', aww: 'aww', cheer: 'cheer', flip: 'page-flip', sunny: 'music-sunny', calm: 'music-calm', night: 'music-night' };
   const SAMPLE = { drop: () => Math.random() < .5 ? 'drop' : 'drop2', pop: 'pop', chime: 'chime', sparkle: 'sparkle', fanfare: 'fanfare',
-                   boop: 'boop', bloop: 'bloop', aww: 'aww', cheer: 'cheer' };
+                   boop: 'boop', bloop: 'bloop', aww: 'aww', cheer: 'cheer', flip: 'flip' };
   const buf = {}, loading = {};
   function load(k) {
     if (!loading[k]) loading[k] = fetch(`audio/${FILES[k]}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
@@ -93,7 +98,7 @@ const Sound = (() => {
       const k = typeof SAMPLE[name] === 'function' ? SAMPLE[name]() : SAMPLE[name];
       if (k && buf[k]) {
         const src = ctx.createBufferSource(); src.buffer = buf[k];
-        src.playbackRate.value = name === 'drop' ? (p || 1) * (.94 + Math.random() * .12) : 1;   // colours step up in pitch
+        src.playbackRate.value = name === 'drop' ? (p || 1) * (.94 + Math.random() * .12) : name === 'flip' ? .92 + Math.random() * .16 : 1;   // colours step up in pitch; no two page turns alike
         src.connect(dryBus); src.start();
       } else SFX[name](p);
     } catch (e) { /* never let a sound break a tap */ }
