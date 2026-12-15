@@ -1400,3 +1400,8 @@ body[data-screen=play] #buddy{display:none}
 @keyframes pbFall{0%{opacity:0;transform:translateY(-5cqh) rotate(0)}8%{opacity:1}100%{opacity:.9;transform:translateY(110cqh) translateX(6cqw) rotate(300deg)}}
 @keyframes pbRise{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-70cqh) translateX(-4cqw)}}
 @media (prefers-reduced-motion:reduce){.pb *{animation:none!important}.pb-page .pop{transform:none}}
+
+/* v66: a slow screen shows Bao waiting, so every tap gets a reaction; photo tiles are soft grey until their small picture is ready */
+body.opening::after{content:'🐻';position:fixed;left:50%;top:50%;z-index:95;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:#fff8ea;box-shadow:0 8px 30px rgba(40,20,70,.3);display:grid;place-items:center;font-size:64px;pointer-events:none;animation:opening .7s ease-in-out infinite alternate}
+@keyframes opening{from{transform:scale(.9) rotate(-8deg)}to{transform:scale(1.08) rotate(8deg)}}
+img[data-th]:not([src]){visibility:hidden}.ph-t,.dy-pick.jr-t{background:#efe6d4}

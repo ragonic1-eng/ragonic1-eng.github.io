@@ -98,6 +98,33 @@ async function blobToImage(blob) {
   if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (_) {} }
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); });
 }
+// A small copy of a photo for grids (made once): a shelf of full-size photos is far too heavy for an iPad.
+const thumbs = new Map();
+function thumbURL(it, px = 280) {
+  const k = it.id + ':' + it.updated;
+  if (!thumbs.has(k)) thumbs.set(k, (async () => {
+    const im = await blobToImage(it.blob), s = Math.min(1, px / Math.min(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.width * s)); c.height = Math.max(1, Math.round(im.height * s)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close();
+    const u = c.toDataURL('image/jpeg', .72); c.width = c.height = 0; return u;   // made on the spot (toBlob waits for a quiet moment, which can take long)
+  })().catch(() => blobURL(it)));
+  return thumbs.get(k);
+}
+// Fills every <img data-th="id"> under root with its small picture when it scrolls into view, one at a time.
+function lazyThumbs(root, find) {
+  let q = Promise.resolve();
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return; io.unobserve(e.target);
+    const it = find(e.target.dataset.th); if (it) q = q.then(async () => { if (e.target.isConnected) e.target.src = await thumbURL(it); }).catch(() => {});
+  }), { rootMargin:'300px' });
+  root.querySelectorAll('img[data-th]').forEach(i => io.observe(i));
+  return io;
+}
+const dimC = new Map();
+async function dims(it) {   // a picture's width and height, read once
+  const k = it.id + ':' + it.updated; let d = dimC.get(k);
+  if (!d) { try { const im = await blobToImage(it.blob); d = [im.width, im.height]; if (im.close) im.close(); } catch (_) { d = [4, 3]; } dimC.set(k, d); }
+  it.w = d[0]; it.h = d[1];
+}
 const urlCache = new Map();
 function blobURL(item) {
   if (!item || !item.blob) return '';
@@ -127,6 +154,7 @@ const DB = {
   async tx(store, mode, fn) {
     const db = await this.open();
     return new Promise((res, rej) => {
+      if (store === 'items' && mode === 'readwrite') this._all = null;   // the kept list is out of date
       const t = db.transaction(store, mode); const s = t.objectStore(store);
       const out = fn(s); t.oncomplete = () => res(out && 'result' in out ? out.result : out); t.onerror = () => rej(t.error);
     });
@@ -134,7 +162,9 @@ const DB = {
   put(item) { item.updated = Date.now(); return this.tx('items', 'readwrite', s => s.put(item)); },
   get(id) { return this.tx('items', 'readonly', s => s.get(id)); },
   del(id) { return this.tx('items', 'readwrite', s => s.delete(id)); },
-  all() { return this.tx('items', 'readonly', s => s.getAll()); },
+  // With thousands of photos, reading everything takes a second or more on an iPad: the list is read once and kept until
+  // something is saved or deleted. Each caller gets its own list (of the same things).
+  async all() { const p = this._all || (this._all = this.tx('items', 'readonly', s => s.getAll())); try { return (await p).slice(); } catch (e) { if (this._all === p) this._all = null; throw e; } },
   async byDay(n) { return (await this.all()).filter(i => i.day === n).sort((a, b) => a.created - b.created); },
   kget(k) { return this.tx('kv', 'readonly', s => s.get(k)); },
   kset(k, v) { return this.tx('kv', 'readwrite', s => s.put(v, k)); },
@@ -229,11 +259,11 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v65';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v66';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
-let cleanup = null;
+let cleanup = null, rgen = 0;   // rgen counts screens: a slow screen checks it and gives up when she has moved on
 async function render() {
   // The family's Orbit trip link (…/passport/#room=…&key=…) connects Bao in one tap: on a fresh load, and also when the
   // passport is already open in the tab (then only the # part changes and the page does not reload).
@@ -247,7 +277,10 @@ async function render() {
   document.body.dataset.screen = routes[name] ? name || 'home' : 'home';
   MapView.on = name === 'map';
   Buddy.where(routes[name] ? name : '', a && Number(a));
-  await fn(a && Number(a), b);
+  const my = ++rgen, wait = setTimeout(() => { if (my === rgen) document.body.classList.add('opening'); }, 180);   // a slow screen shows Bao waiting
+  try { await fn(a && Number(a), b); }
+  catch (e) { console.error(e); if (my === rgen) toast('Oops! Tap it again 🐻'); }
+  finally { clearTimeout(wait); if (my === rgen) document.body.classList.remove('opening'); }
 }
 function bar(title, sub, back = '#/') {
   return `<div class="bar"><button class="back" data-go="${back}" aria-label="Back">⬅️</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1><span id="cloud-chip"></span></div>`;
@@ -1217,7 +1250,7 @@ async function bookPages() {
     jr.pages.forEach((blocks, k) => pages.push({ kind:'journey', d, blocks, more:k > 0, k, stk:jr.stk[k], ink:jr.ink[k], label:'My diary ✂️' }));
     const draws = [];   // a drawing she left empty gets no page
     for (const it of its.filter(i => i.type === 'drawing')) if (!(await blankPic(it))) draws.push(it);
-    for (const it of draws) if (!it.w) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
+    for (const it of draws) if (!it.w) await dims(it);
     for (let k = 0; k < draws.length;) {   // wide drawings share a page two by two
       const two = draws[k].w > draws[k].h && draws[k + 1] && draws[k + 1].w > draws[k + 1].h;
       pages.push(two ? { kind:'drawings', d, items:draws.slice(k, k + 2), label:'Drawings' } : { kind:'drawing', d, item:draws[k], label:'Drawing' }); k += two ? 2 : 1;
@@ -1238,6 +1271,7 @@ async function blankPic(it) {   // true when a drawing has (almost) nothing draw
       const im = await blobToImage(it.blob), c = document.createElement('canvas'); c.width = 80; c.height = Math.max(1, Math.round(80 * im.height / im.width));
       const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); const px = g.getImageData(0, 0, c.width, c.height).data; let ink = 0;
       for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 20 && px[i] + px[i + 1] + px[i + 2] < 690) ink++;
+      if (im.close) im.close(); c.width = c.height = 0;
       b = ink / (px.length / 4) < .002;
     } catch (_) {}
     blanks.set(it.id, b);
@@ -1296,7 +1330,7 @@ async function journeyOf(d, its, cu) {
       for (const i of tryOrder) { const e = extra[i]; if (keep.includes(e) || await plainAlike(e.it)) continue; keep.push(e); await note(e.it); break; }
     }
     s.ents = keep.sort((a, b) => a.t - b.t); s.items = s.ents.map(e => e.it);
-    for (const it of s.items) if (!it.w || !it.h) { try { const im = await blobToImage(it.blob); it.w = im.width; it.h = im.height; } catch (_) { it.w = 4; it.h = 3; } }
+    for (const it of s.items) if (!it.w || !it.h) await dims(it);
   }
   // Blocks: a signpost, then rows of photos that fill the page width (2 wide photos or 3 tall ones in a row).
   const m = document.createElement('canvas').getContext('2d'), blocks = [], ar = it => Math.min(1.9, Math.max(.68, it.w / it.h));
@@ -1394,7 +1428,7 @@ function autoStk(pg, d, k) {
   }
   return out;
 }
-async function drawJourney(ctx, p) {
+async function drawJourney(ctx, p, pic) {
   const d = p.d, B = p.blocks, last = B[B.length - 1];
   dayHeader(ctx, d, p.more ? 'My journey goes on…' : 'My journey'); p.hits = [];
   // the trail down the side, from signpost to signpost
@@ -1426,7 +1460,7 @@ async function drawJourney(ctx, p) {
     else if (b.kind === 'solos') {   // two or three stops in a row: a name tag over each photo
       let x = JR.X0;
       for (const c of b.cells) {
-        const road = c.sec.p.e === '🚗', ph = b.h - 70, img = await blobToImage(c.it.blob), rot = [-.014, .012, -.008, .016][n++ % 4];
+        const road = c.sec.p.e === '🚗', ph = b.h - 70, img = await pic(c.it.blob), rot = [-.014, .012, -.008, .016][n++ % 4];
         if (p.fx) p.fx.push({ a:'stop', x:c === b.cells[0] ? JR.TRAIL : x + c.w / 2, y:b.y + 30, n:c.sec.p.n, skip:c !== b.cells[0] });
         if (c === b.cells[0]) {   // the stop's dot on the trail
           ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(JR.TRAIL, b.y + 30, 44, 0, Math.PI * 2); ctx.fill();
@@ -1449,7 +1483,7 @@ async function drawJourney(ctx, p) {
       if (b.side) sign(true);
       const total = b.cells.reduce((s, c) => s + c.w, 0) + JR.GAP * (b.cells.length - 1); let x = b.side ? JR.X0 + JR.SIDE + (JR.W - JR.SIDE - total) / 2 : JR.X0 + (JR.W - total) / 2;
       for (const c of b.cells) {
-        const img = await blobToImage(c.it.blob), rot = [-.014, .012, -.008, .016][n++ % 4];
+        const img = await pic(c.it.blob), rot = [-.014, .012, -.008, .016][n++ % 4];
         ctx.save(); ctx.translate(x + c.w / 2, b.y + b.h / 2); ctx.rotate(rot);
         if (c.it.type === 'stamp') drawContain(ctx, img, -c.w / 2, -b.h / 2, c.w, b.h);
         else {
@@ -1462,7 +1496,7 @@ async function drawJourney(ctx, p) {
         x += c.w + JR.GAP;
       }
     } else {
-      const img = await blobToImage(b.it.blob), bx = JR.X0 + b.pw + 60, bw = JR.W - b.pw - 60, bh = b.lines.length * 54 + 110, by = b.y + Math.max(0, (b.ph - bh) / 2);
+      const img = await pic(b.it.blob), bx = JR.X0 + b.pw + 60, bw = JR.W - b.pw - 60, bh = b.lines.length * 54 + 110, by = b.y + Math.max(0, (b.ph - bh) / 2);
       p.hits.push({ id:b.it.id, x:JR.X0, y:b.y, w:b.pw, h:b.ph });
       ctx.save(); ctx.translate(JR.X0 + b.pw / 2, b.y + b.ph / 2); ctx.rotate(-.014);
       ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6; ctx.fillStyle = '#fff'; ctx.fillRect(-b.pw / 2, -b.ph / 2, b.pw, b.ph);
@@ -1488,6 +1522,10 @@ async function drawJourney(ctx, p) {
   }
 }
 async function renderPage(p) {
+  const open = [], pic = async b => { const im = await blobToImage(b); open.push(im); return im; };
+  try { return await paintPageArt(p, pic); } finally { for (const im of open) if (im.close) im.close(); }
+}
+async function paintPageArt(p, pic) {
   await fontsReady();
   const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
   const ctx = c.getContext('2d');
@@ -1588,20 +1626,20 @@ async function renderPage(p) {
     if (bw) { const h = 250, w = h * bw.width / bw.height, x = d.n % 2 ? PAGE_W - 130 - w / 2 : 130 - w / 2 + 20; put(bw, x, PAGE_H - h - 20, w, h, d.n % 2 ? 'wave' : 'jump'); }
     return c;
   }
-  if (p.kind === 'full') { const img = await blobToImage(p.item.blob); ctx.drawImage(img, 0, 0, PAGE_W, PAGE_H); return c; }
+  if (p.kind === 'full') { const img = await pic(p.item.blob); ctx.drawImage(img, 0, 0, PAGE_W, PAGE_H); return c; }
   paperBG(ctx, '#fffaf0'); footer(ctx, d);   // the grass first, so photos and her stickers sit on top
   if (p.kind === 'drawing') {
     dayHeader(ctx, d, 'My drawing');
     ctx.fillStyle = '#2b2340'; ctx.font = `600 44px ${FONT_D}`; ctx.textAlign = 'center';
     wrapText(ctx, p.item.promptText || '', PAGE_W / 2, 380, PAGE_W - 160, 54);
     if (p.fx && p.item.promptText) p.fx.push({ a:'say', x:80, y:320, w:PAGE_W - 160, h:120, text:p.item.promptText, cue:1 });
-    const img = await blobToImage(p.item.blob), w = PAGE_W - 140, h = w * img.height / img.width, y = 470;
+    const img = await pic(p.item.blob), w = PAGE_W - 140, h = w * img.height / img.width, y = 470;
     ctx.save(); ctx.translate(PAGE_W / 2, y + h / 2); ctx.rotate(-.015); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
     ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40); ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
     tape(ctx, 120, y - 30, 200, 52, -.2, d.c); tape(ctx, PAGE_W - 330, y - 30, 200, 52, .18, d.c);
     ctx.fillStyle = '#5a5070'; ctx.font = `400 34px ${FONT_B}`; ctx.fillText(new Date(p.item.created).toLocaleString('en-SG', { timeZone:'Asia/Taipei', weekday:'long', hour:'numeric', minute:'2-digit' }), PAGE_W / 2, y + h + 110);
   } else if (p.kind === 'journey') {
-    await drawJourney(ctx, p);
+    await drawJourney(ctx, p, pic);
     if (ART.bao.peek) { const im = ART.bao.peek, w = 170, h = w * im.height / im.width; put(im, 14, PAGE_H - h - 4, w, h, 'peek'); }   // Bao peeking up at the bottom of the trail
     if (p.ink && p.ink.length && typeof Diary !== 'undefined') Diary.ink(ctx, p.ink);
     if (p.stk && p.stk.length && typeof Diary !== 'undefined' && !p.fx) await Diary.bake(ctx, p.stk);   // the player makes them dance instead
@@ -1609,7 +1647,7 @@ async function renderPage(p) {
     dayHeader(ctx, d, 'My drawings');
     const top = 320, boxH = (PAGE_H - top - 120) / 2;
     for (let i = 0; i < p.items.length; i++) {
-      const it = p.items[i], img = await blobToImage(it.blob), y0 = top + i * boxH;
+      const it = p.items[i], img = await pic(it.blob), y0 = top + i * boxH;
       ctx.fillStyle = '#2b2340'; ctx.font = `600 38px ${FONT_D}`; ctx.textAlign = 'center'; ctx.fillText(it.promptText || '', PAGE_W / 2, y0 + 56, PAGE_W - 160);
       if (p.fx && it.promptText) p.fx.push({ a:'say', x:80, y:y0 + 6, w:PAGE_W - 160, h:76, text:it.promptText, cue:1 });
       const k = Math.min((PAGE_W - 260) / img.width, (boxH - 150) / img.height), w = img.width * k, h = img.height * k, cy = y0 + 90 + (boxH - 110) / 2;
@@ -1621,7 +1659,7 @@ async function renderPage(p) {
     dayHeader(ctx, d, p.kind === 'stamps' ? 'My stamps' : 'My photos');
     const cols = 2, rows = p.kind === 'stamps' ? 3 : 2, gx = 70, top = 330, cw = (PAGE_W - gx * 3) / cols, ch = (PAGE_H - top - 140 - (rows - 1) * 40) / rows;
     for (let i = 0; i < p.items.length; i++) {
-      const img = await blobToImage(p.items[i].blob), x = gx + (i % cols) * (cw + gx), y = top + Math.floor(i / cols) * (ch + 40);
+      const img = await pic(p.items[i].blob), x = gx + (i % cols) * (cw + gx), y = top + Math.floor(i / cols) * (ch + 40);
       ctx.save(); ctx.translate(x + cw / 2, y + ch / 2); ctx.rotate([-.04, .05, .03, -.05, .02, -.03][i]);
       if (p.kind === 'photos') { ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 16; ctx.fillStyle = '#fff'; ctx.fillRect(-cw / 2, -ch / 2, cw, ch); ctx.shadowColor = 'transparent'; drawCover(ctx, img, -cw / 2 + 18, -ch / 2 + 18, cw - 36, ch - 90); ctx.fillStyle = '#5a5070'; ctx.font = `400 30px ${FONT_B}`; ctx.textAlign = 'center'; ctx.fillText(p.items[i].label || '', 0, ch / 2 - 28); }
       else drawContain(ctx, img, -cw / 2, -ch / 2, cw, ch);
@@ -1631,7 +1669,7 @@ async function renderPage(p) {
     dayHeader(ctx, d, 'My fun photos');
     const top = 330, boxH = (PAGE_H - top - 150 - 50 * (p.items.length - 1)) / p.items.length, boxW = PAGE_W - 160;
     for (let i = 0; i < p.items.length; i++) {
-      const img = await blobToImage(p.items[i].blob), k = Math.min((boxW - 40) / img.width, (boxH - 40) / img.height), w = img.width * k, h = img.height * k;
+      const img = await pic(p.items[i].blob), k = Math.min((boxW - 40) / img.width, (boxH - 40) / img.height), w = img.width * k, h = img.height * k;
       ctx.save(); ctx.translate(PAGE_W / 2, top + boxH / 2 + i * (boxH + 50)); ctx.rotate(i ? .025 : -.025);
       ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8; ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40);
       ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
@@ -1639,7 +1677,7 @@ async function renderPage(p) {
     }
   } else if (p.kind === 'baophoto') {   // a photo she showed Bao, with what he told her about it
     dayHeader(ctx, d, 'Bao told me…');
-    const img = await blobToImage(p.item.blob), top = 330, maxW = PAGE_W - 200, maxH = PAGE_H * .48, k = Math.min(maxW / img.width, maxH / img.height), w = img.width * k, h = img.height * k;
+    const img = await pic(p.item.blob), top = 330, maxW = PAGE_W - 200, maxH = PAGE_H * .48, k = Math.min(maxW / img.width, maxH / img.height), w = img.width * k, h = img.height * k;
     ctx.save(); ctx.translate(PAGE_W / 2, top + h / 2 + 20); ctx.rotate(-.02);
     ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8; ctx.fillStyle = '#fff'; ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40);
     ctx.shadowColor = 'transparent'; ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
@@ -1658,7 +1696,7 @@ async function renderPage(p) {
     ctx.fillText(new Date(p.item.created).toLocaleString('en-SG', { timeZone:'Asia/Taipei', weekday:'long', hour:'numeric', minute:'2-digit' }), PAGE_W / 2, by + bh + 70);
   } else if (p.kind === 'bingo') {
     dayHeader(ctx, d, 'Car Bingo');
-    const img = await blobToImage(p.item.blob), w = PAGE_W - 200, h = w * img.height / img.width;
+    const img = await pic(p.item.blob), w = PAGE_W - 200, h = w * img.height / img.width;
     ctx.drawImage(img, 100, 340, w, h);
   }
   return c;
@@ -1669,7 +1707,7 @@ function wrapText(ctx, t, x, y, maxW, lh) {
   if (line) ctx.fillText(line, x, yy);
 }
 routes.book = async () => {
-  let pages = await bookPages();
+  const my = rgen; let pages = await bookPages(); if (my !== rgen) return;   // she went somewhere else while the book was being put together
   app.innerHTML = `<div class="screen">
     ${bar('My Memory Book', `${pages.length} pages so far — it grows every day!`)}
     <div class="book-actions">
@@ -1684,7 +1722,7 @@ routes.book = async () => {
   let alive = true; cleanup = () => alive = false;
   // Her diary words for the photos Bao talked about are written now (once each), then the pages are shown again.
   const writing = Diary.write(await DB.all(), (k, n) => { const e = $('#pdfnote'); if (alive && e && !$('#share')) e.textContent = `✏️ Writing my diary… ${k} of ${n}`; })
-    .then(n => { if (n && alive && location.hash.startsWith('#/book') && !$('#pdf').disabled) { cleanup(); routes.book(); } return n; });
+    .then(async n => { if (n && alive && my === rgen && location.hash.startsWith('#/book') && !$('#pdf').disabled) { const y = scrollY; await render(); if (location.hash.startsWith('#/book')) scrollTo(0, y); } return n; });
   const firstJ = pages.find(p => p.kind === 'journey' && p.d.n === taipeiToday()) || pages.find(p => p.kind === 'journey');
   $('#arr').onclick = () => go(`#/journey/${firstJ ? firstJ.d.n : taipeiToday() || 1}`);
   // Tap a page to change it where it was made: her diary (and the day's first page) in Make my diary, a drawing in the
@@ -1711,6 +1749,7 @@ routes.book = async () => {
       const th = $(`.page-th[data-i="${i}"] canvas`); if (!th) break;
       const full = await renderPage(pages[i]); if (!alive) break;
       th.width = 310; th.height = Math.round(310 * PAGE_H / PAGE_W); th.getContext('2d').drawImage(full, 0, 0, th.width, th.height);
+      full.width = full.height = 0;   // give the big picture's memory back straight away
     }
     io.disconnect();
   })();
@@ -1720,7 +1759,7 @@ routes.book = async () => {
     const jpgs = [];
     for (let i = 0; i < pages.length; i++) {
       const c = await renderPage(pages[i]);
-      jpgs.push({ bytes:new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', .86)).arrayBuffer()), w:PAGE_W, h:PAGE_H });
+      jpgs.push({ bytes:new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', .86)).arrayBuffer()), w:PAGE_W, h:PAGE_H }); c.width = c.height = 0;
       $('i', prog).style.width = ((i + 1) / pages.length * 100) + '%';
       await sleep(10);
     }

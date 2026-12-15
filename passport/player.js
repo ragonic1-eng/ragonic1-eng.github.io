@@ -10,7 +10,7 @@
    - Moving: stickers dance, Bao waves and hops, the day's picture drifts, sparkles twinkle, petals fall, and a car or plane
      travels from stop to stop. The calm lullaby plays (🎵 switches it off). Nothing here changes her book. */
 routes.play = async (start) => {
-  const pages = await bookPages();
+  const my = rgen, pages = await bookPages(); if (my !== rgen) return;
   let i = Math.max(0, Math.min(pages.length - 1, start || 0)), alive = true, cur = null, flipping = false, talk = null;
   app.innerHTML = `<div class="pb" id="pb">
     <div class="pb-stage" id="pbs"><div class="pb-book" id="pbb"></div><canvas class="pb-flip" id="pbf" hidden></canvas></div>
@@ -34,7 +34,8 @@ routes.play = async (start) => {
   }
   const key = e => { if (e.key === 'ArrowRight') go1(1); if (e.key === 'ArrowLeft') go1(-1); };
   fit(); addEventListener('resize', fit); addEventListener('keydown', key);
-  cleanup = () => { alive = false; Voice.stop(); removeEventListener('resize', fit); removeEventListener('keydown', key); };
+  const free = o => { if (!o) return; o.still.width = o.still.height = 0; const c = o.el.querySelector('canvas'); if (c) c.width = c.height = 0; };   // big pictures give their memory back at once
+  cleanup = () => { alive = false; Voice.stop(); removeEventListener('resize', fit); removeEventListener('keydown', key); done.forEach(free); small.clear(); };
 
   /* ------------------------------------------------ names for the stickers Bao can say */
   const NAMES = {}; for (const d of DAYS) for (const [, en, zh] of d.bingo || []) NAMES[slug(en)] = [en, zh];
@@ -108,8 +109,9 @@ routes.play = async (start) => {
       if (p.kind === 'journey' || p.kind === 'drawing' || p.kind === 'drawings') sprinkle(L, ['✨'], 3, 'twk', [6, 3, 94, 14]);
       const out = { el, still, edge:edge(still), p };
       done.set(n, out); return out;
-    })());
-    for (const k of [...cache.keys()]) if (Math.abs(k - n) > 3) { cache.delete(k); done.delete(k); }
+    })().catch(e => { cache.delete(n); throw e; }));   // a page that failed is tried again next time
+    // keep the page she is on and two each side (and the one being made); the rest give their memory back
+    for (const k of new Set([...cache.keys(), ...done.keys()])) if (Math.abs(k - i) > 2 && k !== n) { const o = done.get(k); cache.delete(k); done.delete(k); if (o && o.el !== cur) free(o); }
     return cache.get(n);
   }
 
@@ -196,7 +198,8 @@ routes.play = async (start) => {
   let fl = null;   // the turn in progress: { dir, top, under, C, P, from, to }
   async function begin(dir, y) {
     const n = i + dir; if (flipping || n < 0 || n >= pages.length || !done.has(i)) return null;
-    const a = done.get(i), b = done.get(n) || await build(n); if (!alive) return null;
+    let b; try { b = done.get(n) || await build(n); } catch (e) { console.error(e); return null; }
+    const a = done.get(i); if (!alive || flipping || !a) return null;
     const C = [box.w, y != null && y < box.h * .45 ? 0 : box.h];
     flipping = true; Voice.stop(); talk = null;
     fl = dir > 0 ? { dir, n, top:shrink(a.still), under:shrink(b.still), C, P:C.slice(), o:b } : { dir, n, top:shrink(b.still), under:shrink(a.still), C, P:[-box.w, C[1]], o:b };
@@ -234,9 +237,10 @@ routes.play = async (start) => {
     const dx = e.clientX - down.x, r = stage.getBoundingClientRect(), fx = e.clientX - r.left - box.x, fy = e.clientY - r.top - box.y;
     if (!down.drag) {
       if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(e.clientY - down.y)) return;
-      down.drag = 'wait'; try { stage.setPointerCapture(e.pointerId); } catch (_) {}
-      if (!(await begin(dx < 0 ? 1 : -1, down.py))) { down.drag = 'no'; return; }
-      down.drag = true; down.dir = fl.dir;
+      const d = down; d.drag = 'wait'; try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+      if (!(await begin(dx < 0 ? 1 : -1, d.py))) { d.drag = 'no'; return; }
+      if (down !== d) { settle(true); return; }   // the next page took a moment and she has already let go: finish the turn for her
+      d.drag = true; d.dir = fl.dir;
     }
     if (down.drag !== true || !fl) return;
     // the corner follows the finger: the whole swipe across the page is the whole turn

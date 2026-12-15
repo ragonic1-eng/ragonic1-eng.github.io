@@ -122,6 +122,8 @@ routes.journey = async (n, pg) => {
   n = dayOf(n) ? n : (taipeiToday() || 1); const d = dayOf(n);
   let its, cu, jr, pi = Math.max(0, +pg || 0), page = null, sel = null, pend = null, drag = null, sdrag = null;
   let tool = (await DB.kget('diary-tool')) || 'photos', tab = (await DB.kget('diary-tab')) || 'taiwan';
+  if (tool === 'draw') tool = 'photos';   // opening on Draw made the photos look dead: a tap only left a dot
+  const my = rgen; let shelfMax = 48, pseq = 0, acting = false, shelfIO = null;
   const hist = [];
   const load = async () => {
     its = await DB.byDay(n); cu = (await DB.kget('journey-' + n)) || null; if (cu && cu.reset) cu = null; jr = await journeyOf(d, its, cu);
@@ -132,7 +134,7 @@ routes.journey = async (n, pg) => {
   const stk = () => (cu && cu.stk && cu.stk[pi]) || jr.stk[pi] || [];   // Bao's starter stickers until she changes the page
   const ink = () => (cu && cu.ink && cu.ink[pi]) || [];
   let pen = (await DB.kget('diary-pen')) || { c:'#e5533d', w:.012 }, stroke = null;
-  await load();
+  await load(); if (my !== rgen) return;   // she tapped something else while the day was loading
   app.innerHTML = `<div class="screen dy" style="--c:${d.c}">
     ${bar('Make my diary', `Day ${n} · ${d.title}`, '#/book')}
     <div class="dy-main">
@@ -157,13 +159,15 @@ routes.journey = async (n, pg) => {
 
   /* ---- painting */
   const paintPage = async () => {
-    const has = jr.pages.length > 0;
+    if (!paper.isConnected) return;   // she has left this screen
+    const seq = ++pseq, has = jr.pages.length > 0;
     paper.hidden = !has; $('#jrempty').hidden = has;
     $('#jrempty').textContent = jr.shelf.length ? 'Tap a photo in 📷 Photos to put it in your diary!' : 'No photos for this day yet. Take some with the camera! 📸';
     $('#jrpg').textContent = has ? `${pi + 1} / ${jr.pages.length}` : ''; $('#jrprev').disabled = pi <= 0; $('#jrnext').disabled = pi >= jr.pages.length - 1;
     if (!has) { page = null; layer.innerHTML = ''; return paintSel(); }
     page = { kind:'journey', d, blocks:jr.pages[pi], more:pi > 0 };
-    const c = await renderPage(page); cv.getContext('2d').drawImage(c, 0, 0);
+    const c = await renderPage(page); if (seq !== pseq) { c.width = c.height = 0; return; }   // a newer page is on its way
+    cv.getContext('2d').drawImage(c, 0, 0); c.width = c.height = 0;
     paintInk(); await paintStk();
   };
   const stkHTML = async (s, i) => {
@@ -197,14 +201,17 @@ routes.journey = async (n, pg) => {
     acts.style.top = top + 'px'; acts.style.left = Math.min(innerWidth - a.width - 8, Math.max(8, r.left + r.width / 2 - a.width / 2)) + 'px';
   }
   const paintDrawer = async () => {
+    if (!drawer.isConnected) return;
     $$('.dy-tool').forEach(b => b.classList.toggle('on', b.dataset.tool === tool)); scr.classList.toggle('inking', tool === 'draw');
     $('[data-tool="undo"]').disabled = !hist.length;
     const pickHTML = p => `<button class="dy-pick" data-k="${p.k}" data-v="${esc(p.v)}">${p.k === 'emo' ? `<span class="e">${p.v}</span>` : `<img src="${p.src}" alt="" draggable="false">`}</button>`;
     if (tool === 'photos') {
       drawer.innerHTML = `<p class="dy-tip">✋ Drag a photo to move it. Tap it for more.</p>
         <div class="dy-shelf" id="jrshelf"><b>📦 Not in my diary${jr.shelf.length ? ` (${jr.shelf.length})` : ''}</b>
-        <div class="dy-grid">${jr.shelf.map(i => `<button class="dy-pick jr-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" draggable="false"></button>`).join('') || '<small>Drag a photo here to take it out.</small>'}</div></div>
+        <div class="dy-grid">${jr.shelf.slice(0, shelfMax).map(i => `<button class="dy-pick jr-t" data-id="${i.id}"><img data-th="${i.id}" alt="" draggable="false"></button>`).join('') || '<small>Drag a photo here to take it out.</small>'}${jr.shelf.length > shelfMax ? `<button class="dy-pick more" id="jrmore"><i>➕</i><span>More photos</span></button>` : ''}</div></div>
         ${cu ? '<button class="btn ghost small" id="jrreset">🔄 Start this day again</button>' : ''}`;
+      if (shelfIO) shelfIO.disconnect(); shelfIO = lazyThumbs(drawer, id => jr.shelf.find(i => i.id === id));
+      const mo = $('#jrmore'); if (mo) mo.onclick = () => { shelfMax += 48; Sound.play('pop'); paintDrawer(); };
       const r = $('#jrreset'); if (r) r.onclick = async () => {
         if (!confirm('Put this day back the way Bao arranged it? Your stickers go too. (Undo brings it back.)')) return;
         hist.push(JSON.stringify(cu)); cu = null; await save(); await load(); sel = null; await paintPage(); paintDrawer(); toast('🔄 Back to the start');
@@ -265,7 +272,10 @@ routes.journey = async (n, pg) => {
     const el = layer.querySelector(`[data-i="${i}"]`); if (el) el.classList.add('pop');
     if (Hint.fresh('dy-stk-drag', 1)) Hint.show([{ at:Hint.pt(`.dy-s[data-i="${i}"]`, .5, .5), drag:Hint.pt('#dypaper', .7, .75), label:'Drag it anywhere!' }], { key:'dy-stk-drag', loops:2 });
   };
-  async function act(e) {
+  async function act(e) {   // one press at a time: a second press waits until the page is drawn again
+    if (acting) return; acting = true; try { await act1(e); } finally { acting = false; }
+  }
+  async function act1(e) {
     const b = e.target.closest('[data-a]'); if (!b || !sel) return; const a = b.dataset.a; Sound.play('pop');
     if (sel.kind === 'photo') {
       const id = sel.id, o = jr.order, i = o.findIndex(x => x.id === id);
@@ -329,7 +339,7 @@ routes.journey = async (n, pg) => {
     if (pend && !drag && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 10) {
       if (!pend.can) { pend = null; return; }
       const it = its.find(i => i.id === pend.id); if (!it) { pend = null; return; }
-      const g = document.createElement('img'); g.className = 'jr-ghost'; g.src = blobURL(it); g.draggable = false; document.body.appendChild(g);
+      const g = document.createElement('img'); g.className = 'jr-ghost'; g.draggable = false; document.body.appendChild(g); thumbURL(it).then(u => g.src = u);
       drag = { ...pend, g }; pend = null; sel = null; paintSel(); Sound.play('pop'); Hint.stop();
     }
     if (!drag) return;
@@ -373,12 +383,12 @@ routes.journey = async (n, pg) => {
   $('#jrprev').onclick = () => { if (pi > 0) { pi--; sel = null; Sound.play('pop'); paintPage(); } };
   $('#jrnext').onclick = () => { if (pi < jr.pages.length - 1) { pi++; sel = null; Sound.play('pop'); paintPage(); } };
   const ro = new ResizeObserver(fit); ro.observe(stage); fit();
-  await paintPage(); await paintDrawer();
-  Diary.write(its).then(async k => { if (k && $('#dypaper') === paper) { await load(); await paintPage(); } });   // her diary words, once they are written
   cleanup = () => {
-    cancel(); ro.disconnect(); const a = $('#dyacts'); if (a) a.remove();
+    pseq++; cancel(); ro.disconnect(); if (shelfIO) shelfIO.disconnect(); const a = $('#dyacts'); if (a) a.remove();
     document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cancel); document.removeEventListener('touchmove', noScroll);
   };
+  await paintPage(); await paintDrawer(); if (my !== rgen) return;
+  Diary.write(its).then(async k => { if (k && $('#dypaper') === paper && !drag && !sdrag && !stroke) { await load(); await paintPage(); } });   // her diary words, once they are written
   if (tool === 'photos' && page && page.hits.length > 1 && Hint.fresh('journey-drag', 2)) {
     const f = h => Hint.pt('#jrc', (h.x + h.w / 2) / PAGE_W, (h.y + h.h / 2) / PAGE_H);
     Hint.show([{ at:f(page.hits[0]), drag:f(page.hits[1]), label:'Drag a photo to move it' }, { at:'[data-tool="stickers"]', label:'Add stickers!' }], { key:'journey-drag' });
