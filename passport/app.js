@@ -10,24 +10,24 @@ const DAYS = [
     prompts:['Draw your plane flying over the clouds ✈️','Draw the butterflies at the airport 🦋','What do you think Taiwan looks like?','Draw everyone in the plane!'],
     bingo:[['✈️','Plane','飛機'],['🧳','Suitcase','行李'],['🦋','Butterfly','蝴蝶'],['🛝','Slide','溜滑梯'],['☁️','Cloud','雲'],['👩‍✈️','Pilot','機長'],['🏪','7-Eleven','便利商店'],['🌙','Moon','月亮'],['🚌','Bus','公車']] },
   { n:2, say:'Strawberry day! Can you find the biggest one?', date:'2026-12-08', wd:'Tuesday', emoji:'🍓', c:'#e5533d', title:'Strawberries & Mountains', zh:'草莓和高山',
-    places:['Dahu strawberry farm','Chocolate house','Insect museum','Puli','Cingjing','Hot pot'],
-    prompts:['Draw the biggest strawberry you picked 🍓','Draw a beetle or butterfly from the insect museum 🪲','Draw the mountains on the way up ⛰️','Draw your hot pot dinner 🍲'],
+    places:['Dahu strawberry farm','Chocolate house','Puli','Chocolate shop','Cingjing','Hot pot'],
+    prompts:['Draw the biggest strawberry you picked 🍓','Draw the chocolates you saw in the shop 🍫','Draw the mountains on the way up ⛰️','Draw your hot pot dinner 🍲'],
     bingo:[['🍓','Strawberry','草莓'],['🪿','Goose','鵝'],['🪲','Beetle','甲蟲'],['🦋','Butterfly','蝴蝶'],['⛰️','Mountain','山'],['🛵','Scooter','機車'],['🍫','Chocolate','巧克力'],['🍲','Hot pot','火鍋'],['🌫️','Fog','霧']] },
   { n:3, say:"Baa! Let's say hello to the fluffy sheep!", date:'2026-12-09', wd:'Wednesday', emoji:'🐑', c:'#4f9a4f', title:'Sheep, Horses & Clouds', zh:'綿羊、馬和雲',
-    places:['Green Green Grassland','Horse show','Skywalk','Swiss Garden','Lu Mama'],
-    prompts:['Draw the fluffiest sheep you met 🐑','Draw the horse show 🐎','Draw yourself walking in the clouds ☁️','Draw the Swiss Garden lake ⛲'],
+    places:['Green Green Grassland','Horse show','Hehuanshan','Swiss Garden','BBQ dinner'],
+    prompts:['Draw the fluffiest sheep you met 🐑','Draw the horse show 🐎','Draw the sea of clouds from the mountain top ☁️','Draw the Swiss Garden lake ⛲'],
     bingo:[['🐑','Sheep','綿羊'],['🐎','Horse','馬'],['☁️','Cloud','雲'],['🌸','Flower','花'],['🌉','Bridge','橋'],['🤠','Cowboy hat','牛仔帽'],['⛲','Fountain','噴泉'],['🌲','Pine tree','松樹'],['🧣','Scarf','圍巾']] },
-  { n:4, say:'Quack quack! Baby ducks and pretty pots today!', date:'2026-12-10', wd:'Thursday', emoji:'🐥', c:'#d9577f', title:'Pottery & Baby Ducks', zh:'陶瓷和小鴨',
-    places:['Yingge Old Street','Ceramics Museum','Duck farm','Kumquat DIY','Chicken dinner','Luodong'],
+  { n:4, say:'Quack quack! Baby ducks today!', date:'2026-12-10', wd:'Thursday', emoji:'🐥', c:'#d9577f', title:'Baby Ducks & Tile Art', zh:'小鴨和馬賽克',
+    places:['Yingge Old Street','Duck farm','Tile picture','Kumquat DIY','Chicken dinner','Luodong'],
     prompts:['Design your own teapot or bowl 🫖','Draw the baby ducks 🐥','Draw the super long tunnel 🚇','Draw your kumquat jam jar 🍊'],
     bingo:[['🫖','Teapot','茶壺'],['🏺','Vase','花瓶'],['🐥','Duckling','小鴨'],['🥚','Egg','蛋'],['🚇','Long tunnel','隧道'],['🍊','Kumquat','金棗'],['🌾','Rice field','稻田'],['🚆','Train','火車'],['☔','Rain','下雨']] },
   { n:5, say:'Capybaras love warm baths. Do you?', date:'2026-12-11', wd:'Friday', emoji:'🐐', c:'#4f9fd6', title:'Capybaras & Goats', zh:'水豚和山羊',
-    places:['Zhang Mei farm','Capybaras','E-Long goat farm','Taxi Museum','Luodong Night Market'],
+    places:['Zhang Mei farm','Capybaras','E-Long goat farm','Pickle making','Crayon Castle','Taxi Museum','Luodong Night Market'],
     prompts:['Draw a capybara having a bath 🛁','Draw yourself feeding a baby goat 🐐','Draw a funny taxi 🚕','Draw your yummiest night-market snack 🍢'],
     bingo:[['🦫','Capybara','水豚'],['🐐','Goat','山羊'],['🦌','Deer','鹿'],['🚕','Taxi','計程車'],['🏮','Lantern','燈籠'],['🧋','Bubble tea','珍珠奶茶'],['🍡','Snack stick','串燒'],['☂️','Umbrella','雨傘'],['🍼','Milk bottle','奶瓶']] },
   { n:6, say:'Wheee! Which ride will you try first?', date:'2026-12-12', wd:'Saturday', emoji:'🎡', c:'#8e5aa8', title:'Taipei Fun Day', zh:'台北好好玩',
-    places:['LOCOFOOD','Daan Park','Wooden toys','Children\'s Amusement Park','Ningxia Night Market'],
-    prompts:['Draw your favourite ride 🎡','Draw a wooden toy you would make 🪀','Draw the playground at Daan Park 🌳','Draw the night market lights 🏮'],
+    places:['LOCOFOOD','Shin Kong Mitsukoshi','Indoor playground','Mövenpick lunch','Slime workshop','Ningxia Night Market'],
+    prompts:['Draw the ball pit and the slides 🛝','Draw the slime you made 🧪','Draw your yummy lunch 🍝','Draw the night market lights 🏮'],
     bingo:[['🎡','Ferris wheel','摩天輪'],['🎠','Carousel','旋轉木馬'],['🚇','MRT train','捷運'],['🏙️','Taipei 101','台北101'],['🎈','Balloon','氣球'],['🪀','Wooden toy','木頭玩具'],['🌳','Big tree','大樹'],['🛵','Scooter','機車'],['🍦','Ice cream','冰淇淋']] },
   { n:7, say:'Time to fly home. What was your favourite part?', date:'2026-12-13', wd:'Sunday', emoji:'🏠', c:'#e0a21c', title:'Going Home', zh:'回家囉',
     places:['Hù House','Taoyuan Airport','Forest play area','Plane home','Singapore'],
@@ -259,7 +259,7 @@ addEventListener('pointerdown', () => { if (Hint.key || (Hint.el && !Hint.el.hid
 // Talks per day on this device: 600 unless a grown-up sets another number in Grown-ups. It is kept under a new name
 // ('bao-daily'), so a lower number saved by an older version ('bao-limit', up to 60) no longer stops Bao early.
 const baoLimitOf = v => v || 600;
-const APP_V = 'v66';   // keep in step with the cache name in sw.js; shown small in Bao's chat
+const APP_V = 'v67';   // keep in step with the cache name in sw.js; shown small in Bao's chat
 const routes = {};
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', render);
@@ -1288,11 +1288,16 @@ async function journeyOf(d, its, cu) {
   if (cu && cu.reset) cu = null;   // 'Start this day again' (kept as a dated note so the other device follows)   // what she arranged herself (Arrange my photos), if anything
   const C = cu || {}, inn = new Set(C.in || []), out = new Set(C.out || []), bigs = new Set(C.big || []), keyOf = C.key || {}, placeOf = C.place || {};
   const idx = Place.index(its), board = its.some(i => i.type === 'board'), live = new Set(its.map(i => i.id));
+  // The stop she filed a photo under. On a day that changed, one filed under the old plan's stops (no 'r') takes the real stop at the spot she put it.
+  const filed = it => {
+    const p = placeOf[it.id], when = keyOf[it.id] || Place.time(it, idx); if (!p) return null;
+    return p.r || p.k === 'road' || String(p.k).startsWith('label-') || !REAL[Place.clockOf(when).date] ? p : Place.at(when) || p;
+  };
   const wordy = i => i.type === 'shot' && !!(i.bao || i.diary);   // a photo with her diary words
   const main0 = i => i.type === 'snap' || wordy(i) || (i.type === 'stamp' && !board) || (i.type === 'photo' && board);
   const plain0 = i => i.type === 'shot' && !wordy(i) && !(i.snapId && live.has(i.snapId)) && !(i.stampId && live.has(i.stampId));
   const cand = its.filter(i => main0(i) || plain0(i)), plain = i => plain0(i) && !inn.has(i.id);
-  let ents = cand.filter(i => !out.has(i.id)).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:placeOf[it.id] || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
+  let ents = cand.filter(i => !out.has(i.id)).map(it => ({ it, t:keyOf[it.id] || Place.time(it, idx), p:filed(it) || Place.of(it, idx), plain:plain(it) })).sort((a, b) => a.t - b.t);
   // No look-alikes: when two of the day's photos look almost the same, only one goes in (the one with her words first), and a
   // different photo from that place takes the empty spot. A photo she put in herself always stays.
   // The same goes for two photos of the same kind of thing (three photos of her socks): the first one stays.
@@ -1323,7 +1328,7 @@ async function journeyOf(d, its, cu) {
       const pick = new Set(Array.from({ length:Math.min(n, rest.length) }, (_, k) => rest[Math.floor((k + .5) * rest.length / n)]));
       rest.forEach(e => { if (!pick.has(e)) drop.add(e.it.id); }); keep = keep.filter(e => !drop.has(e.it.id));
     }
-    const goal = s.p.e === '🚗' ? 4 : keep.some(e => wordy(e.it)) ? (C.manual ? 0 : 3) : 6;   // photos only: up to six (her own day: only those stops)
+    const goal = s.p.e === '🚗' ? 4 : keep.some(e => wordy(e.it)) ? (C.manual ? 3 : 6) : 9;   // more memories: up to nine photos at a stop (six with her words; three on a day she arranged herself)
     const extra = s.all.filter(e => e.plain), want = Math.min(extra.length, Math.max(0, goal - keep.length));
     for (let k = 0; k < want; k++) {   // spread over her time there; a look-alike gives its spot to the nearest photo that is different
       const at = Math.floor((k + .5) * extra.length / want), tryOrder = extra.map((e, i) => i).sort((a, b) => Math.abs(a - at) - Math.abs(b - at)).slice(0, 12);
@@ -2234,17 +2239,17 @@ const STOPS = {
   sg:       { name:'Changi Airport', zh:'樟宜機場', lat:1.357, lng:103.988, r:45, line:"This is Changi Airport in Singapore! It has a giant indoor waterfall and a butterfly garden." },
   tpe:      { name:'Taoyuan Airport', zh:'桃園機場', lat:25.077, lng:121.232, r:10, line:"Taoyuan Airport! This is where our plane lands in Taiwan. Hello in Chinese is 你好 (nee-how)." },
   dahu:     { name:'Dahu', zh:'大湖', lat:24.42, lng:120.87, r:12, line:"Dahu is the strawberry town! Can you find the biggest, reddest strawberry?" },
-  puli:     { name:'Puli', zh:'埔里', lat:23.97, lng:120.96, r:9, line:"Puli has a museum full of butterflies and beetles. Which bug do you like best?" },
+  puli:     { name:'Puli', zh:'埔里', lat:23.97, lng:120.96, r:9, line:"Puli is a town in the middle of Taiwan. We found a shop full of chocolates here!" },
   cingjing: { name:'Cingjing', zh:'清境', lat:24.06, lng:121.16, r:10, line:"Cingjing is high up in the mountains. It's chilly up here, and there are fluffy sheep!" },
   yingge:   { name:'Yingge', zh:'鶯歌', lat:24.94, lng:121.36, r:7, line:"Yingge is the pottery town. Can you spot a teapot or a big vase?" },
   yilan:    { name:'Yilan', zh:'宜蘭', lat:24.72, lng:121.75, r:22, line:"Yilan has baby ducks, capybaras and goats. Quack quack!" },
   taipei:   { name:'Taipei', zh:'台北', lat:25.05, lng:121.53, r:12, line:"Taipei is the big city! Can you see Taipei 101, the super tall tower?" },
 };
-const DAY_STOPS = { 1:['sg', 'tpe'], 2:['dahu', 'puli', 'cingjing'], 3:['cingjing'], 4:['yingge', 'yilan'], 5:['yilan'], 6:['taipei'], 7:['tpe', 'sg'] };
+const DAY_STOPS = { 1:['sg', 'tpe'], 2:['dahu', 'puli', 'cingjing'], 3:['cingjing'], 4:['yilan'], 5:['yilan'], 6:['taipei'], 7:['tpe', 'sg'] };
 // A rough plan for each day (Taipei time, minutes after midnight): where we probably are until then.
 // The iPad's own location wins when a grown-up has turned it on and it has a recent fix.
 const PLAN = { 1:[[930, 'sg'], [1200, 'sky'], [1440, 'tpe']], 2:[[570, 'tpe'], [660, 'road'], [840, 'dahu'], [900, 'road'], [990, 'puli'], [1050, 'road'], [1440, 'cingjing']],
-  3:[[1440, 'cingjing']], 4:[[600, 'cingjing'], [750, 'road'], [840, 'yingge'], [960, 'road'], [1440, 'yilan']], 5:[[1440, 'yilan']],
+  3:[[1440, 'cingjing']], 4:[[540, 'cingjing'], [920, 'road'], [1440, 'yilan']], 5:[[1440, 'yilan']],
   6:[[600, 'yilan'], [660, 'road'], [1440, 'taipei']], 7:[[420, 'taipei'], [480, 'road'], [600, 'tpe'], [870, 'sky'], [1440, 'sg']] };
 const MOVING = { road:"We're on the road! Let's play car bingo. What can you see out of the window?", sky:"We're flying high in the sky! Look down at the fluffy clouds." };
 
