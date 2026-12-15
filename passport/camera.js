@@ -483,10 +483,11 @@ routes.photos = async (n, mode) => {
     <div class="ph-grid">
       ${choosing ? '' : `<button class="ph-t cam" data-go="#/camera/${n}"><span>📸</span><small>Camera</small></button><button class="ph-t cam" id="phadd" aria-label="Add photos from the gallery"><span>🖼️</span><small>Add photos</small></button>`}
       ${shots.map((i, k) => { const pl = Place.of(i), first = !k || Place.of(shots[k - 1]).n !== pl.n;   // a little sign each time the place changes
-        return `${first ? `<h3 class="ph-place"><span>${pl.e}</span>${esc(pl.n)}<small>${Place.clock(i.created)}</small></h3>` : ''}<button class="ph-t" data-id="${i.id}"><img src="${blobURL(i)}" alt="" loading="lazy">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}<i class="tick">✓</i></button>`; }).join('')}
+        return `${first ? `<h3 class="ph-place"><span>${pl.e}</span>${esc(pl.n)}<small>${Place.clock(i.created)}</small></h3>` : ''}<button class="ph-t" data-id="${i.id}"><img data-th="${i.id}" alt="">${i.snapId && snaps.has(i.snapId) ? '<i class="b">✨</i>' : ''}${i.stampId && stamps.has(i.stampId) ? '<i class="b s">📮</i>' : ''}${i.bao ? '<i class="b bao">🐻</i>' : ''}<i class="tick">✓</i></button>`; }).join('')}
     </div>
     ${choosing ? `<div class="ph-bar"><button class="btn ghost" id="phall">Choose all</button><button class="btn ghost" id="phcancel">Cancel</button><button class="btn ghost" id="phplace" disabled aria-label="Set the place of the chosen photos">📍<span> Place</span></button><button class="btn red" id="phbin" disabled>🗑️ Throw away</button></div>` : ''}
   </div>`;
+  lazyThumbs(app, id => shots.find(i => i.id === id));   // small pictures, made as they scroll into view
   const paintPick = () => {
     $$('.ph-t[data-id]').forEach(b => b.classList.toggle('picked', pick.has(b.dataset.id)));
     const bin = $('#phbin'); if (!bin) return;
@@ -585,7 +586,7 @@ const Photos = {
   // group stays (a photo she decorated, stamped or Bao talked about always stays). Very dark photos (lens covered) go too.
   async lookAlikes(shots, used) {
     const list = shots.slice().sort((a, b) => Photos.at(a) - Photos.at(b)), sigs = new Map(), extra = new Set();
-    for (const it of list) { try { sigs.set(it.id, await this.sig(it)); } catch (_) {} }
+    for (const it of list) { const g = await Diary.sig(it); if (g) sigs.set(it.id, g); }   // fingerprints are kept, so tidying a big day is quick the second time
     let groups = 0, run = [];
     const close = () => {
       if (run.length > 1) {
