@@ -257,13 +257,26 @@ Countdown.start();
    Every photo keeps the NAME of the stop it was taken at (never coordinates), so My photos and the Memory Book can tell
    the day's story in order. The name comes from this device's own location when a grown-up turned it on (the nearest
    stop of today's plan), otherwise from the plan's clock. She or a grown-up can change it in My photos. */
+/* What really happened on the days that did not go to plan (8 to 12 Dec), worked out from the times of the family's own photos:
+   [from, until (minutes after midnight, Taipei), name, emoji]. On these days this list names the photos, not the plan and not
+   the name a photo was given when it was taken, unless she or a grown-up picked the place by hand. */
+const REAL = {
+  '2026-12-08': [[0, 480, 'Our hotel', '🏨'], [600, 780, 'Strawberry farm', '🍓'], [815, 855, 'Schokolake Country House', '🍫'], [975, 1005, 'Puli Brewery', '🏭'], [1020, 1040, 'Feeling 18 chocolate shop', '🍫'], [1105, 1200, 'Hot pot dinner', '🍲'], [1200, 1320, 'Our hotel', '🏨']],
+  '2026-12-09': [[495, 585, 'Our hotel', '🏨'], [600, 645, 'Qingjing Farm', '🐑'], [645, 690, 'Horse show', '🐎'], [690, 765, 'Qingjing Farm', '🐑'], [795, 845, 'Lunch at Inako Valley View Restaurant', '🍜'], [895, 945, 'Hehuanshan', '⛰️'], [985, 1045, 'Small Swiss Garden', '⛲'], [1065, 1155, 'BBQ dinner', '🍖'], [1155, 1320, 'Our hotel', '🏨']],
+  '2026-12-10': [[465, 540, 'Our hotel', '🏨'], [690, 710, 'Highway rest stop', '🚻'], [780, 820, 'Lunch in Yingge', '🍜'], [920, 995, 'Jia Niao Duck Farm', '🐥'], [1020, 1090, 'Dinner', '🍜'], [1125, 1320, 'Our hotel', '🏨']],
+  '2026-12-11': [[420, 565, 'Our hotel', '🏨'], [585, 670, 'Zhang Mei Ama’s Farm', '🦫'], [695, 750, 'E-Long Goat Farm', '🐐'], [755, 795, 'Pickle making', '🫙'], [795, 820, 'Noodle soup shop', '🍜'], [850, 935, 'Crayon Castle', '🖍️'], [945, 1010, 'Taxi Museum', '🚕'], [1055, 1115, 'Dinner', '🍣'], [1120, 1205, 'Luodong Night Market', '🏮'], [1215, 1320, 'Our hotel', '🏨']],
+  '2026-12-12': [[510, 545, 'Our hotel', '🏨'], [600, 650, 'Brunch at LOCOFOOD', '🥞'], [685, 810, 'Shin Kong Mitsukoshi playground', '🛝'], [810, 885, 'Lunch at Mövenpick', '🍝'], [885, 1005, 'Shin Kong Mitsukoshi', '🛍️'], [1005, 1040, 'Slime workshop', '🧪'], [1040, 1065, 'Shin Kong Mitsukoshi', '🛍️'], [1090, 1135, 'Our hotel', '🏨'], [1140, 1230, 'Ningxia Night Market', '🏮']],
+};
 const Place = {
   clockOf(ts) {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date(ts)).map(x => [x.type, x.value]));
+    const f = this.fmt || (this.fmt = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false }));
+    const p = Object.fromEntries(f.formatToParts(new Date(ts)).map(x => [x.type, x.value]));
     return { date:`${p.year}-${p.month}-${p.day}`, min:(+p.hour % 24) * 60 + +p.minute };
   },
   // The day's stops with their times (driving legs left out).
+  real(it) { return !!REAL[this.clockOf(it.at || it.created || 0).date]; },
   stops(date) {
+    if (REAL[date]) return REAL[date].map(([start, end, n, e], i) => ({ start, end, k:'real-' + date.slice(8) + '-' + i, n, e, pin:null }));
     const d = Live.trip && Live.trip.days.find(x => x.date === date); if (!d) return [];
     let s = d.start; const out = [];
     for (const c of d.cards) { const o = { start:s, end:s + c.duration }; s = o.end; if (c.category !== 'travel') { const n = Live.name(c); out.push({ ...o, k:c.id, n:n[0].toUpperCase() + n.slice(1), e:Live.emoji(c), pin:Live.pin(c) }); } }
@@ -304,8 +317,9 @@ const Place = {
   time(it, idx) { const s = idx && idx.get(it.id); return (s && s.created) || it.at || it.created || 0; },
   of(it, idx) {
     const s = idx && idx.get(it.id); if (s) return this.of(s);
-    if (it.place) return it.place;
-    if (it.label && (it.type === 'stamp' || it.type === 'photo')) return { k:'label-' + it.label, n:it.label, e:'📍', how:'pick' };   // "Where are you?" from the Stamp Maker
+    if (it.place && (it.place.how === 'pick' || !this.real(it))) return it.place;
+    const gone = it.label && this.real(it) && (d => d && d.date === this.clockOf(it.at || it.created || 0).date && !d.places.includes(it.label))(dayOf(it.day));   // a stamp named after a stop we skipped
+    if (it.label && !gone && (it.type === 'stamp' || it.type === 'photo')) return { k:'label-' + it.label, n:it.label, e:'📍', how:'pick' };   // "Where are you?" from the Stamp Maker
     return this.at(it.at || it.created || Date.now()) || { k:'none', n:'Somewhere in Taiwan', e:'📍', how:'plan' };
   },
   clock(ts) { const m = this.clockOf(ts).min; return Live.clock(m); },

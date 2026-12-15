@@ -19,7 +19,13 @@ const Diary = {
      'diary'; 'diaryFor' remembers which answer it was made from, 'diaryMine' that she (or a grown-up) typed it. */
   stamp: it => it.bao ? it.bao.length + ':' + it.bao.slice(0, 16) : '',
   // 'thing' is the main thing in the photo (e.g. 'white sock'), so the book can leave out repeats; asked for once (thingV).
-  needs(it) { return it.type === 'shot' && !!it.bao && (it.thingV !== 3 || (!it.diaryMine && it.diaryFor !== this.stamp(it))); },
+  needs(it) { return it.type === 'shot' && !!it.bao && (it.thingV !== 3 || (!it.diaryMine && it.diaryFor !== this.stamp(it)) || this.offPlace(it)); },
+  // On the days the plan changed, a line that talks about the wrong place is written again ('diaryAt' is the place a line was written for).
+  offPlace(it) {
+    if (it.diaryMine || !it.diary || !Place.real(it)) return false;
+    const n = Place.of(it).n;
+    return it.diaryAt ? it.diaryAt !== n : !it.diary.toLowerCase().includes(n.replace(/^On the way to /, '').toLowerCase());
+  },
   // the main word of the thing ('white socks' -> 'sock'): two photos with the same main word show the same kind of thing
   thingKey(it) {
     const w = String(it.thing || '').trim().split(/\s+/).pop() || '';
@@ -48,12 +54,12 @@ const Diary = {
       const room = await DB.kget('bao-room'); if (!room) return 0;
       const cfg = await Buddy.server(), idx = {};
       const one = async it => {
-        const day = dayOf(it.day), ix = idx[it.day] || (idx[it.day] = Place.index(items.filter(i => i.day === it.day)));
+        const day = dayOf(it.day), ix = idx[it.day] || (idx[it.day] = Place.index(items.filter(i => i.day === it.day))), at = Place.of(it, ix).n;
         const r = await fetch(cfg.url, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:cfg.key }, referrerPolicy:'no-referrer', signal:AbortSignal.timeout(45000),
-          body:JSON.stringify({ roomId:room.id, roomKey:room.key, diary:{ place:Place.of(it, ix).n, day:day ? day.title : '', bao:it.bao }, image:await this.small(it.blob) }) });
+          body:JSON.stringify({ roomId:room.id, roomKey:room.key, diary:{ place:at, day:day ? day.title : '', bao:it.bao }, image:await this.small(it.blob) }) });
         const data = await r.json().catch(() => ({})); if (!data.diary) throw Error('none');
         const now = (await DB.get(it.id)) || it;
-        if (!now.diaryMine && (now.diaryFor !== this.stamp(now) || (now.thingV || 0) < 3 || /THING\s*:/i.test(now.diary || ''))) { now.diary = it.diary = data.diary; now.diaryFor = it.diaryFor = this.stamp(now); }   // a line she typed, or one already written, stays
+        if (!now.diaryMine && (now.diaryFor !== this.stamp(now) || (now.thingV || 0) < 3 || /THING\s*:/i.test(now.diary || '') || this.offPlace(now))) { now.diary = it.diary = data.diary; now.diaryFor = it.diaryFor = this.stamp(now); now.diaryAt = it.diaryAt = at; }   // a line she typed, or one already written, stays
         now.thing = it.thing = data.thing || ''; now.thingV = it.thingV = 3; await DB.put(now); it.updated = now.updated;
       };
       const worker = async () => { while (k < todo.length && bad < 3) { const it = todo[k++]; try { await one(it); done++; bad = 0; } catch (_) { bad++; } if (tick) tick(Math.min(k, todo.length), todo.length); } };
@@ -261,7 +267,7 @@ routes.journey = async (n, pg) => {
     c.out = c.out.filter(x => x !== id); if (!c.in.includes(id)) c.in.push(id);
     if (k < 0) return;
     const T = L[k], a = after ? T.t : (L[k - 1] ? L[k - 1].t : T.t - 2000), b = after ? (L[k + 1] ? L[k + 1].t : T.t + 2000) : T.t;
-    c.key[id] = (a + b) / 2; c.place[id] = { k:T.p.k, n:T.p.n, e:T.p.e };
+    c.key[id] = (a + b) / 2; c.place[id] = { k:T.p.k, n:T.p.n, e:T.p.e, r:1 };
   }, id);
   const takeOut = id => editPhotos(c => { c.in = c.in.filter(x => x !== id); if (!c.out.includes(id)) c.out.push(id); delete c.key[id]; delete c.place[id]; c.big = (c.big || []).filter(x => x !== id); });
   const addStk = async (k, v) => {

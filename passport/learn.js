@@ -76,7 +76,7 @@ const BOOK = [
     facts: ['People in Yingge have been making pots, bowls and cups from clay for about 200 years.', 'Clay is soft, wet earth. After shaping it, potters bake it in a very hot oven called a kiln to make it hard.', 'A potter\'s wheel spins round and round while hands shape the clay.'],
     try: 'Find a cup or bowl you would like to take home. What colour is it?' },
   { cat: 'places', icon: 'mountain', en: 'Cingjing', zh: '清境', say: 'ching-jing', days: [2, 3],
-    facts: ['Cingjing is a mountain place with a big farm, about 1,750 metres above the sea.', 'Up there it is cool and sometimes you are inside the clouds!', 'The Skywalk is a path built along the hillside, so it feels like walking in the sky.'],
+    facts: ['Cingjing is a mountain place with a big farm, about 1,750 metres above the sea.', 'Up there it is cool and sometimes you are inside the clouds!', 'Even higher up is Hehuanshan, over 3,000 metres high. From the top you can look down on a sea of clouds!'],
     try: 'Breathe out on a cold morning. Can you see your breath like a little cloud?' },
   { cat: 'places', emoji: '🏝️', en: 'Taiwan the island', zh: '台灣', say: 'tie-wan', days: [1, 7],
     facts: ['Taiwan is an island. People say it is shaped like a sweet potato!', 'About 23 million people live in Taiwan.', 'An imaginary line called the Tropic of Cancer goes right across the middle of Taiwan.', 'Flying from Singapore to Taiwan takes about four and a half hours.'],
